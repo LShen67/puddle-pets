@@ -2,7 +2,7 @@
 
 import { Scene, animate, bounce, burst, confetti, fly, make, nobody, onTap, popIn, still, wobble } from './stage.js';
 import { counted, play, say, soon } from './audio.js';
-import { animal } from './animals.js';
+import { animal, TOP } from './animals.js';
 import { bank, basket, coin, heart, ICON, picture, soap, splash } from './props.js';
 import { cover, GOAL, home as homePlace } from './scenes.js';
 import { asleep, buy, canBuy, dress, FULL, owns, PART, petOf, PETS, priceOf, ROUND, SHELVES, SHOP, sizeOf } from './state.js';
@@ -166,8 +166,19 @@ export class Home extends Screen {
 
   drawPet(pet = this.pet) { this.body.innerHTML = petPicture(pet, { cls: this.napping ? 'shut' : '' }); }
 
-  /** (The dragon has a horn: a little smaller, or it would hide the name on the house.) */
-  big(size) { this.buddy.style.setProperty('--grown', [0.84, 0.92, 1, 1.08][size] * (this.pet.kind === 'dragon' ? 0.9 : 1)); }
+  big(size) { this.size = size; this.grow(); }
+
+  /** As big as it has grown; but on a narrow screen no bigger than the name on the house allows, or it would stand before it. */
+  grow() {
+    const name = this.el.querySelector('.place text');
+    let room = 1;
+    if (name && name.textContent && this.foot) {
+      const r = name.getBoundingClientRect();
+      const free = this.foot - (r.top - this.field.getBoundingClientRect().top + r.height * 0.8);          // (nothing hangs below the line in most names)
+      room = Math.max(0.7, Math.min(1, free / (((218 - Math.min(TOP[this.pet.kind], { crown: -16, partyhat: -33 }[this.pet.wear.hat] || 99)) / 200) * this.wide * 1.08)));
+    }
+    this.buddy.style.setProperty('--grown', ([0.84, 0.92, 1, 1.08][this.size] * room).toFixed(3));
+  }
 
   drawGarden(but) {
     this.garden.replaceChildren();
@@ -189,6 +200,8 @@ export class Home extends Screen {
     const short = Math.min(W, H);
     const w = up ? Math.min(W * 0.62, (H * 0.43) / 1.35) : Math.min(W * 0.34, (H * 0.61) / 1.35);
     const foot = H * (up ? 0.762 : 0.95);
+    this.foot = foot - w * 1.35 * 0.03; this.wide = w;
+    if (this.size !== undefined) this.grow();
     // upright, the teddy, the ball and the drum stand nearer than the pet, so they are in front of it, and can be tapped.
     // While it is washed the pet is in front of them all, or the drum would hide the soap
     Object.assign(this.buddy.style, { width: `${w}px`, height: `${w * 1.35}px`, left: `${W / 2 - w / 2}px`, top: `${foot - w * 1.35}px`, zIndex: this.washing ? 97 : up ? 76 : 78 });

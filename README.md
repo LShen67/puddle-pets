@@ -40,7 +40,7 @@ Two to four right answers in a row, each at the first try, lead to the next stag
 
 ## The pet
 
-- The first pet is chosen at the start, and won with the first five sums. There are a red dragon, a piglet, a puppy, a kitten, a bunny, a dinosaur and a duckling. All the animals were drawn for this game.
+- The first pet is chosen at the start, and won with the first five sums. There are a red dragon, a stegosaurus, a piglet, a puppy, a kitten, a bunny, a dinosaur and a duckling. All the animals were drawn for this game.
 - It asks for something to eat, gets muddy and wants to be rubbed clean, wears what is bought for it, and grows. It is never ill, sad or cross: nothing bad happens to a child who stays away.
 - In the shop, things are paid for coin by coin, counted aloud. Nothing costs more than ten, and the piggy bank holds twenty: amounts that can be seen.
 
