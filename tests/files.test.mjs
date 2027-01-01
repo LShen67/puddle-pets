@@ -4,7 +4,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { files, root, stamped } from '../tools/stamp.mjs';
 
 const text = (f) => readFileSync(root + f, 'utf8');
-const scripts = files().filter((f) => f.endsWith('.js'));
+const scripts = files().filter((f) => f.endsWith('.js') && !f.startsWith('vendor/'));
 
 test('sw.js lists the files as they are now (if not, run: node tools/stamp.mjs)', () => {
   assert.equal(text('sw.js'), stamped());
@@ -16,7 +16,7 @@ test('everything the page asks for is on the list, and nothing comes from anothe
   const icons = JSON.parse(text('manifest.webmanifest')).icons.map((i) => i.src);
   for (const f of [...asked, ...icons]) assert.ok(have.has(f), `${f} is missing`);
   for (const f of scripts) for (const [, from] of text(f).matchAll(/^import .* from '\.\/(.+)';$/gm)) assert.ok(have.has(from), `${f} asks for ${from}`);
-  for (const f of [...scripts, 'style.css', 'index.html']) assert.ok(!/https?:\/\/(?!www\.w3\.org)/.test(text(f)), `${f} names another address`);
+  for (const f of [...scripts, 'style.css', 'index.html']) assert.ok(!(f === 'sync.js' ? /https?:\/\/(?!(api\.)?github\.com\/?)/ : /https?:\/\/(?!www\.w3\.org)/).test(text(f)), `${f} names another address`);
 });
 
 test('every sentence that is said has a recording, and the recordings are the sentences', () => {

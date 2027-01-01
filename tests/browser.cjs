@@ -308,6 +308,48 @@ const check = (name, ok, more) => {
       const k = await state(other); check('leaving an old tab does not bring back the old pets', k.pets.length === 2 && k.coins === 10, JSON.stringify(k.pets));
     }),
 
+    'two devices': () => run('two devices', PHONE, HOME({ coins: 9 }), async (page, context) => {
+      const KEY = `github_pat_${'x7'.repeat(20)}`; const hub = { sha: 0, file: null, down: false };
+      const github = (r) => {
+        const q = r.request(); const say = (status, body) => r.fulfill({ status, contentType: 'application/json', headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' }, body: JSON.stringify(body) });
+        if (q.method() === 'OPTIONS') return say(200, {}); if (hub.down) return r.abort();
+        if (q.headers().authorization !== `Bearer ${KEY}`) return say(401, {});
+        if (!q.url().includes('/contents/')) return say(200, { private: true });
+        if (q.method() === 'PUT') { const b = JSON.parse(q.postData()); if ((b.sha || '') !== (hub.file ? `s${hub.sha}` : '')) return say(409, {}); hub.file = b.content; hub.sha += 1; return say(200, { content: { sha: `s${hub.sha}` } }); }
+        return hub.file ? say(200, { sha: `s${hub.sha}`, content: hub.file }) : say(404, {});
+      };
+      const gist = () => JSON.parse(Buffer.from(hub.file, 'base64').toString()).state;
+      const till = (pg, f, x) => pg.waitForFunction(f, x, { timeout: 15000 });
+      await context.route('https://api.github.com/**', github);
+      // the first device: a wrong key, then the right one
+      await enter(page); await hold(page); await page.fill('#g-key', `github_pat_${'no'.repeat(20)}`); await page.click('#g-connect');
+      await till(page, () => /run out or was removed/.test(document.getElementById('g-sync-wrong').textContent)); check('a wrong key is refused, and says why', await page.isHidden('#g-sync-on'));
+      await page.fill('#g-key', KEY); await page.press('#g-key', 'Enter'); await till(page, () => !document.getElementById('g-sync-on').hidden && /Sync is on/.test(document.getElementById('g-sync-say').textContent));
+      check('Enter connects, and the page stays open', await page.evaluate(() => document.getElementById('grown').open) && gist().coins === 9 && !JSON.stringify(gist()).includes('github_pat'));
+      await page.click('#g-sync-add'); check('the code for the other device is shown', await page.locator('#g-code svg').count() === 1 && await page.isVisible('#g-copy-link')); await page.click('#grown .ok');
+      // the second one, with the link from the code
+      const c2 = await browser.newContext({ ...PHONE, serviceWorkers: 'block' }); await c2.route('https://api.github.com/**', github); const two = await c2.newPage(); two.setDefaultTimeout(15000); const wrong = []; two.on('pageerror', (e) => wrong.push(e.message));
+      await two.addInitScript(() => { window.petsHurry = 5; window.petsHeard = []; }); await two.goto(`http://127.0.0.1:${port}/?test#sync=${KEY}`); await till(two, () => window.pets && document.getElementById('grown').open);
+      check('the key is taken out of the address', !two.url().includes('github_pat') && await two.inputValue('#g-key') === KEY && await two.isVisible('#g-invited'));
+      await two.click('#g-connect'); await till(two, () => !document.getElementById('g-sync-on').hidden); await two.click('#grown .ok'); await till(two, () => window.pets.app.now && window.pets.app.now.constructor.name === 'Home');
+      check('the same pet is there', await two.locator('.buddy .piglet').count() === 1 && await two.textContent('.bankbox b') === '9' && (await state(two)).set.name === 'Sam');
+      // bought here, seen there, without touching anything
+      await two.evaluate(() => { const a = window.pets.app; window.pets.buy(a.state, 'teddy'); a.save(); return a.sync.now(); }); await page.evaluate(() => window.pets.app.sync.now());
+      await till(page, () => document.querySelector('.extra.teddy') && document.querySelector('.bankbox b').textContent === '5'); check('a teddy bought on one stands in the garden of the other', true);
+      // both play while GitHub can't be reached: everything adds up afterwards
+      hub.down = true; await page.evaluate(() => window.pets.app.round()); await sum(page); await till(page, () => window.pets.app.now.done === 1); await two.evaluate(() => { const a = window.pets.app; window.pets.buy(a.state, 'apple'); a.save(); });
+      hub.down = false; for (const p of [page, two, page]) await p.evaluate(() => window.pets.app.sync.now());
+      const [x, y] = [await state(page), await state(two)]; check('played on both without a line: all of it counts, once', x.coins === 5 && y.coins === 5 && x.sums === 21 && y.sums === 21 && x.pets[0].fed === 3 && y.pets[0].fed === 3, `${x.coins} ${y.coins} ${x.sums} ${y.sums} ${x.pets[0].fed} ${y.pets[0].fed}`);
+      check('and the sum that was going on goes on', await at(page) === 'Sum');
+      await page.evaluate(() => { window.pets.app.pay('apple', 'home'); }); await two.evaluate(() => { const a = window.pets.app; a.state.coins += 3; a.save(); return a.sync.now(); }); await page.evaluate(() => { window.pets.app.sync.now(); }); await page.waitForTimeout(600);
+      check('while paying, no coins change', (await state(page)).coins === 5); await page.evaluate(() => window.pets.app.home(false)); await till(page, () => window.pets.app.state.coins === 8); check('but right after', true);
+      // the key runs out: a dot on the lock. Starting over counts for both
+      await page.evaluate(() => { const k = JSON.parse(localStorage.getItem('puddle-pets-sync')); window.good = k.key; k.key = `github_pat_${'zz'.repeat(20)}`; localStorage.setItem('puddle-pets-sync', JSON.stringify(k)); return window.pets.app.sync.now(); });
+      check('a key that has run out puts a dot on the lock', await page.locator('.lock.bad').count() === 1); await hold(page); check('and a new one can be pasted', await page.isVisible('#g-key') && /run out/.test(await page.textContent('#g-sync-say'))); await page.fill('#g-key', KEY); await page.click('#g-connect'); await till(page, () => document.getElementById('g-sync-off').hidden);
+      await page.click('#g-reset'); check('it says that all devices start over', /every device/.test(await page.textContent('#g-reset'))); await page.waitForTimeout(1050); await page.click('#g-reset'); await page.evaluate(() => window.pets.app.sync.now()); await two.evaluate(() => window.pets.app.sync.now()); await till(two, () => window.pets.app.now && window.pets.app.now.constructor.name === 'Title'); check('and they do', !(await state(two)).pets.length);
+      await page.click('#g-sync-stop'); check('stopping forgets the key', await page.evaluate(() => localStorage.getItem('puddle-pets-sync')) === null && await page.isVisible('#g-steps')); check('no errors on the second device', !wrong.length, wrong.join()); await c2.close();
+    }),
+
     'the back gesture': () => run('the back gesture', PHONE, HOME(), async (page) => {
       await page.evaluate(() => { History.prototype.back = () => {}; });      // as an app on the Home Screen: nothing lies before it
       await enter(page); await page.goBack(); await page.waitForTimeout(150); check('at home there is nothing to go back to', await at(page) === 'Home');

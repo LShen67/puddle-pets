@@ -1,0 +1,164 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { merge, sharedOf, textOf } from '../merge.js';
+import { bringHome, buy, count, dress, earn, fresh, FULL, petOf, PETS, read, roundDone, SHOP } from '../state.js';
+import { learn } from '../sums.js';
+import { createSync, keyIn, keyPage, storeOf } from '../sync.js';
+
+const copy = (x) => JSON.parse(JSON.stringify(x));
+const home = (more = {}) => { const s = fresh(); s.chosen = 'piglet'; bringHome(s); return Object.assign(s, more); };
+const KEY = `github_pat_${'a1'.repeat(20)}`;
+const dice = (seed) => () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+
+/** A pretend GitHub with one private repository. lose: an answer gets lost after the file was written. */
+function hub() {
+  const g = { sha: 0, file: null, old: null, private: true, puts: 0, mode: '', lose: 0, stale: 0, offline: false };
+  const answer = (status, body) => ({ ok: status < 300, status, headers: { get: () => null }, json: async () => body });
+  g.fetch = async (url, o) => {
+    await null;
+    if (g.offline) throw new TypeError('offline');
+    if (o.headers.Authorization !== `Bearer ${KEY}`) return answer(401, {});
+    if (!url.includes('/contents/')) return answer(200, { private: g.private });
+    if (o.method === 'PUT') {
+      if (g.mode === 'read only') return answer(403, {});
+      const b = JSON.parse(o.body);
+      if ((b.sha || null) !== (g.file ? String(g.sha) : null)) return answer(409, {});
+      g.old = g.file && { file: g.file, sha: g.sha }; g.file = b.content; g.sha += 1; g.puts += 1;
+      if (g.lose) { g.lose -= 1; throw new TypeError('lost'); }
+      return answer(200, { content: { sha: String(g.sha) } });
+    }
+    if (!g.file) return answer(404, {});
+    if (g.stale && g.old) { g.stale -= 1; return answer(200, { sha: String(g.old.sha), content: g.old.file }); }
+    return answer(200, { sha: String(g.sha), content: g.file });
+  };
+  return g;
+}
+function device(g, state = fresh(), more = {}) {
+  const box = new Map();
+  const d = { state, free: true, box };
+  d.sync = createSync({ store: storeOf('someone.github.io'), storage: { getItem: (k) => box.get(k) ?? null, setItem: (k, v) => box.set(k, v), removeItem: (k) => box.delete(k) }, fetch: g.fetch, hidden: () => false, before() {}, state: () => d.state, free: () => d.free, apply: (x) => { d.state = copy(x); return true; }, shown() {}, pause: 1, ...more });
+  return d;
+}
+const end = (...list) => { for (const d of list) d.sync.leave(); };
+
+test('whoever agrees, stays as they are; what only one side did, is taken over', () => {
+  const base = home({ coins: 9, sums: 8, days: { '2027-01-01': 8 }, seen: { '1+2': { n: 3, ok: 2, due: false } } });
+  const mine = copy(base); buy(mine, 'crown'); count(mine, Date.UTC(2027, 0, 2, 12)); mine.stage = 2;
+  assert.equal(textOf(merge(base, copy(base), mine)), textOf(mine));
+  assert.equal(textOf(merge(base, mine, copy(base))), textOf(mine));
+});
+
+test('both played: coins, meals and sums add up, and nothing bought is lost', () => {
+  const base = home({ coins: 10, sums: 10 });
+  const a = copy(base); buy(a, 'apple'); buy(a, 'ball'); earn(a, 2); a.sums += 2;            // 10 - 1 - 3 + 2
+  const b = copy(base); buy(b, 'cake'); buy(b, 'bow'); earn(b, 5); b.sums += 5;              // 10 - 3 - 3 + 5
+  const m = merge(base, a, b);
+  assert.equal(m.coins, 10 - 4 + 2 - 6 + 5);
+  assert.equal(m.pets[0].fed, 2);
+  assert.equal(m.sums, 17);
+  assert.deepEqual([...m.own].sort(), ['ball', 'bow']);
+  assert.equal(m.pets[0].wear.hat, 'bow');
+});
+
+test('the same thing bought twice is paid for once, a bank never goes below nothing or above twenty', () => {
+  const base = home({ coins: 20 });
+  const a = copy(base); buy(a, 'dino'); const b = copy(base); buy(b, 'dino');
+  const m = merge(base, a, b);
+  assert.equal(m.coins, 10); assert.equal(m.pets.length, 2); assert.equal(petOf(m).kind, 'dino');
+  const c = copy(base); buy(c, 'dino'); const d = copy(base); buy(d, 'bunny'); buy(d, 'slide');
+  const n = merge(base, c, d);
+  assert.equal(n.coins, 0); assert.equal(n.pets.length, 3);
+});
+
+test('the first time: both have played before, and each keeps the best of both', () => {
+  const a = home({ coins: 4, sums: 12, stage: 2, own: ['ball'] }); a.set.voice = false;
+  const b = fresh(); b.chosen = 'bunny'; bringHome(b); Object.assign(b, { coins: 9, sums: 30, stage: 4 }); b.set.name = 'Sam';
+  const m = merge(null, a, b);
+  assert.deepEqual([m.coins, m.sums, m.stage, m.set.name, m.set.voice], [9, 30, 4, 'Sam', false]);
+  assert.deepEqual(m.pets.map((p) => p.kind).sort(), ['bunny', 'piglet']);
+  assert.deepEqual(merge(null, fresh(), b).pets, b.pets, 'an empty device just gets everything');
+});
+
+test('the nap is for the child: the other device sleeps as well, and is woken as well', () => {
+  const now = Date.UTC(2027, 0, 1, 12);
+  const base = home({ go: 2, goAt: now - 60e3, rounds: 3 });
+  const a = copy(base); roundDone(a, false, now); assert.ok(a.nap > now);
+  const b = merge(base, copy(base), a); assert.equal(b.nap, a.nap);
+  const woken = copy(b); woken.nap = 0; woken.go = 0; assert.equal(merge(a, copy(a), woken).nap, 0);
+});
+
+test('starting all over counts on every device', () => {
+  const base = home({ coins: 9, sums: 9 });
+  const again = { ...fresh(), born: 5 };
+  const played = copy(base); earn(played, 3);
+  for (const m of [merge(base, again, played), merge(base, played, again)]) { assert.equal(m.pets.length, 0); assert.equal(m.coins, 0); }
+});
+
+test('keys: taken from a link or as they are, and nothing else', () => {
+  assert.equal(keyIn(` ${KEY}\n`), KEY);
+  assert.equal(keyIn(`https://someone.github.io/puddle-pets/#sync=${KEY}`), KEY);
+  for (const x of ['', 'hello', 'github_pat_', null, `${KEY} and more`]) assert.equal(keyIn(x), '');
+  const page = new URL(keyPage(storeOf('someone.github.io')));
+  assert.deepEqual([page.host, page.searchParams.get('target_name'), page.searchParams.get('contents')], ['github.com', 'someone', 'write']);
+});
+
+test('connecting: the second device gets the pet, and keeps its own sound', async () => {
+  const g = hub(); const a = device(g, home({ coins: 7 })); const b = device(g); b.state.set.sounds = false;
+  assert.equal(await a.sync.connect(KEY), ''); assert.equal(await b.sync.connect(KEY), '');
+  assert.equal(b.state.coins, 7); assert.equal(petOf(b.state).kind, 'piglet'); assert.equal(b.state.set.sounds, false);
+  assert.ok(!Buffer.from(g.file, 'base64').toString().includes('github_pat_'), 'the key is never in the file');
+  end(a, b);
+});
+
+test('what can be wrong with a key is said, and nothing is switched on', async () => {
+  const g = hub(); const a = device(g, home());
+  assert.match(await a.sync.connect('hello'), /does not look like/);
+  assert.match(await a.sync.connect(`github_pat_${'b'.repeat(30)}`), /run out or was removed/);
+  g.private = false; assert.match(await a.sync.connect(KEY), /not private/); assert.equal(g.puts, 0);
+  g.private = true; g.mode = 'read only'; assert.match(await a.sync.connect(KEY), /not change it/);
+  assert.ok(!a.sync.isOn()); assert.equal(a.box.size, 0);
+  end(a);
+});
+
+test('nothing new: nothing is sent', async () => {
+  const g = hub(); const a = device(g, home()); const b = device(g);
+  await a.sync.connect(KEY); await b.sync.connect(KEY); await a.sync.now(); const n = g.puts;
+  for (let i = 0; i < 4; i += 1) { await a.sync.now(); await b.sync.now(); }
+  assert.equal(g.puts, n); end(a, b);
+});
+
+test('while coins are counted on the screen nothing changes under them; afterwards it arrives, once', async () => {
+  const g = hub(); const a = device(g, home({ coins: 5 })); const b = device(g);
+  await a.sync.connect(KEY); await b.sync.connect(KEY);
+  earn(a.state, 3); await a.sync.now();
+  earn(b.state, 1); b.free = false; await b.sync.now(); assert.equal(b.state.coins, 6);
+  b.free = true; earn(b.state, 1); await b.sync.now(); assert.equal(b.state.coins, 10);
+  await a.sync.now(); assert.equal(a.state.coins, 10); end(a, b);
+});
+
+test('three devices, a bad line, lost answers, old answers: in the end all have the same, and every sum and meal is there once', async () => {
+  for (let seed = 1; seed <= 60; seed += 1) {
+    const rnd = dice(seed * 7919); const g = hub(); const list = [device(g, home()), device(g), device(g)];
+    for (const d of list) assert.equal(await d.sync.connect(KEY), '');
+    let sums = 0; let meals = 0; const bought = new Set(['piglet']);
+    for (let i = 0; i < 120; i += 1) {
+      const d = list[Math.floor(rnd() * 3)]; const s = d.state; const x = rnd();
+      if (x < 0.45) { const first = rnd() < 0.7; Object.assign(s, learn(s, { a: 1 + Math.floor(rnd() * 5), b: 1 + Math.floor(rnd() * 5) }, first)); count(s); earn(s, 1); sums += 1; if (rnd() < 0.2) roundDone(s, true); } else if (x < 0.65) {
+        const ids = Object.values(SHOP).flatMap((y) => Object.keys(y)); const id = ids[Math.floor(rnd() * ids.length)]; const r = buy(s, id);
+        if (r) { if (r.shelf === 'food') meals += 1; else bought.add(id); }
+      } else if (x < 0.7) { if (s.own.includes('bow')) dress(s, 'bow'); } else { g.offline = rnd() < 0.25; if (rnd() < 0.25) g.lose = 1; if (rnd() < 0.2) g.stale = 2; const busy = rnd() < 0.3; const p = d.sync.now(); if (busy) { await null; await null; count(d.state); earn(d.state, 1); sums += 1; } await p; g.offline = false; g.lose = 0; }
+    }
+    g.stale = 0;
+    for (let k = 0; k < 3; k += 1) for (const d of list) assert.equal(await d.sync.now(), '', `seed ${seed}`);
+    const [a, b, c] = list.map((d) => textOf(sharedOf(d.state)));
+    assert.equal(a, b, `seed ${seed}`); assert.equal(b, c, `seed ${seed}`);
+    const s = list[0].state;
+    assert.equal(s.sums, sums, `seed ${seed}: sums`);
+    assert.equal(Object.values(s.days).reduce((x, y) => x + y, 0), sums, `seed ${seed}: days`);
+    assert.equal(s.pets.reduce((n, p) => n + p.fed, 0), meals, `seed ${seed}: meals`);
+    assert.deepEqual(new Set([...s.own, ...s.pets.map((p) => p.kind)]), bought, `seed ${seed}: bought`);
+    assert.ok(s.coins >= 0 && s.coins <= FULL && s.pets.every((p) => PETS.includes(p.kind)));
+    assert.equal(textOf(read(JSON.stringify(s))), textOf(s));
+    end(...list);
+  }
+});

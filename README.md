@@ -48,7 +48,17 @@ Hold the small lock for two seconds. There is the child's name for the sign on t
 
 Small fingers soon find the way out of an app. [Guided Access](https://support.apple.com/en-gb/111795) keeps an iPad or iPhone to one app, [app pinning](https://support.google.com/android/answer/9455138?hl=en-GB) an Android phone.
 
-Everything stays on the device, in the browser's own storage. There is no account, no advertising, nothing to buy, and nothing is sent anywhere. Clearing the browser's data clears the pets as well.
+Everything stays on the device, in the browser's own storage. There is no account, no advertising, nothing to buy, and nothing is sent anywhere, unless a grown-up switches on sync. Clearing the browser's data clears the pets as well.
+
+## The same pet on two devices
+
+Off until a grown-up switches it on ("Same pet on two devices", behind the lock). There is no server: the shared copy is one file, `pets.json`, in a **private** GitHub repository of the family.
+
+1. Make a private repository called `puddle-pets-data` in the account that publishes this page. The app refuses a public one.
+2. On the first device follow the steps there. They open GitHub's page for a fine-grained key with "Contents: Read and write" filled in. Choose "Only select repositories", pick that one, and paste the key in the app.
+3. Then "Add another device" shows a code for the camera of the other one. On an iPad the link opens in Safari, but the app on the Home Screen keeps its own data: copy the key there, and paste it in the app.
+
+Every device has its own full copy and works without the internet. A few seconds after a change, and when the app is opened, it puts together what was done on both since they last agreed (`merge.js`). Coins, meals and sums add up. Nothing that was bought is lost, and the same thing bought on both is paid for once. The nap is for the child, so it counts on every device. "Start all over" does as well. Voice and sounds are set for each device. The key stays on the devices: it is never in the shared copy, and the code holds it in the part of the link that is not sent to a server.
 
 ## The voice
 
@@ -65,6 +75,8 @@ Plain JavaScript modules, no build step.
 | `play.js` | One sum: the four places, the question, the shows |
 | `home.js` | The cover, choosing a pet, its home, the bath, the shop, paying, the party |
 | `grown.js` | The page for grown-ups |
+| `sync.js`, `merge.js` | The same pet on two devices: the exchange with GitHub, and putting two copies together |
+| `vendor/qrcode.js` | Draws the code for the other device: QR Code Generator by Kazuhiko Arase, MIT licence |
 | `animals.js`, `props.js`, `scenes.js` | All the drawings |
 | `audio.js` | The voice, and the sounds (made here, not recorded) |
 | `stage.js` | Tapping, moving, and scenes that can be left at any moment |

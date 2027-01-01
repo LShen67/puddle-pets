@@ -6,7 +6,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 export const root = fileURLToPath(new URL('..', import.meta.url));
 export const files = () => ['index.html', 'manifest.webmanifest', 'style.css', ...readdirSync(root).filter((f) => f.endsWith('.js') && f !== 'sw.js'),
-  ...readdirSync(root + 'fonts').filter((f) => f.endsWith('.woff2')).map((f) => 'fonts/' + f), ...readdirSync(root + 'icons').map((f) => 'icons/' + f), ...['index.json', 'lines.json', 'voice.bin'].map((f) => 'voice/' + f)].sort();
+  ...readdirSync(root + 'fonts').filter((f) => f.endsWith('.woff2')).map((f) => 'fonts/' + f), ...readdirSync(root + 'icons').map((f) => 'icons/' + f), ...['index.json', 'lines.json', 'voice.bin'].map((f) => 'voice/' + f), 'vendor/qrcode.js'].sort();
 
 export function stamped() {
   const hash = createHash('sha256');

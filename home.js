@@ -215,7 +215,7 @@ export class Home extends Screen {
       this.place();
     }
     scene.run(async () => {
-      if (got) await this.arrives(got);
+      if (got) { this.busy = true; await this.arrives(got); this.busy = false; }
       if (this.pet.muddy) { this.bath(); return; }
       if (hello && !got) await scene.say(hello === 'morning' ? 'morning' : some('hello1', 'hello2'));
       this.wish();

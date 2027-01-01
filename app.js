@@ -6,6 +6,7 @@ import { grownUps, lock } from './grown.js';
 import { Sum, THEMES } from './play.js';
 import { asleep, bringHome, buy, count, earn, friendsOf, petOf, read, ROUND, roundDone } from './state.js';
 import { learn, nextSum } from './sums.js';
+import { createSync, keyIn, storeOf } from './sync.js';
 
 const SAVED = 'puddle-pets';
 const host = document.getElementById('host');
@@ -17,9 +18,12 @@ const app = {
   now: null,                             // the screen that is up
   going: null,                           // the round of five sums that has begun: { themes, k, coins, sum }
 
-  save() { const text = JSON.stringify(app.state); try { localStorage.setItem(SAVED, text); kept = text; } catch (err) { /* then only for today */ } },
+  /** -> was it kept? */
+  save() { const done = app.keep(); sync.changed(); return done; },
+  keep() { const text = JSON.stringify(app.state); try { localStorage.setItem(SAVED, text); kept = text; return true; } catch (err) { return false; /* then only for today */ } },
   heard() { settings(app.state.set); },
-  lock: () => lock(() => grownUps(app)),
+  lock: () => lock(() => grownUps(app), sync.status().status === 'trouble'),
+  get sync() { return sync; },
 
   /** Takes the old screen away and puts the new one up. */
   show(make) {
@@ -95,13 +99,47 @@ const app = {
   /** While the grown-ups' page is open, the game stands still. When it closes, the screen begins once more. */
   hold() { if (app.now) { app.now.end(); app.now = null; } settings({ voice: false, sounds: false }); },
   back() { app.heard(); if (app.now) return; if (petOf(app.state)) app.home(false); else app.title(); },
-  reset(state) { app.state = state; app.going = null; app.save(); },
+  reset(state) { app.state = { ...state, born: Math.max(Date.now(), app.state.born + 1) }; app.going = null; app.save(); },
 };
+
+// ---- the other device: what was done there arrives here ----
+const sync = createSync({
+  store: storeOf(location.hostname), storage: { getItem: (k) => localStorage.getItem(k), setItem: (k, v) => localStorage.setItem(k, v), removeItem: (k) => localStorage.removeItem(k) }, locks: navigator.locks, fetch: (...x) => fetch(...x), hidden: () => document.hidden,
+  before: () => catchUp(),
+  state: () => app.state,
+  // not while coins are being counted on the screen: they would not be right any more
+  free: () => !(app.now instanceof Pay || app.now instanceof Party),
+  apply(next) {
+    const s = app.state;
+    const was = JSON.stringify(s);
+    // the same objects as before, for the screen that is up holds on to them
+    const pets = next.pets.map((p) => Object.assign(s.pets.find((x) => x.kind === p.kind) || {}, p));
+    Object.assign(s, next, { set: Object.assign(s.set, next.set), pets });
+    if (!app.keep()) { app.state = read(was); app.title(); return false; }
+    news();
+    return true;
+  },
+  shown() {
+    const bad = sync.status().status === 'trouble';
+    for (const b of document.querySelectorAll('.lock')) b.classList.toggle('bad', bad);
+    document.dispatchEvent(new Event('synced'));
+  },
+});
+/** Draws the screen anew when it shows something that has changed; but never under a child's finger. */
+function news() {
+  const { state: s, now } = app;
+  if (!petOf(s) && !s.chosen) app.going = null;                 // somebody started all over
+  if (!now) return;                                             // the grown-ups' page looks for itself
+  if (!petOf(s) && !s.chosen) { if (!(now instanceof Who)) app.title(); } else if (now instanceof Title) { if (!now.started) app.title(); } else if (now instanceof Who) app.home(true); else if (now instanceof Home) { if (!now.busy && !now.washing && !now.leaving) app.home(false); } else if (now instanceof Shop) app.shop();
+}
+setInterval(() => { if (!document.hidden) sync.look(); }, 5000);
+window.addEventListener('online', () => sync.visible());
+
 function readSaved() { try { return localStorage.getItem(SAVED); } catch (err) { return null; } }
 
 // ---- sound: browsers let a page sound only after a tap, and phones put it to sleep again after a call ----
 for (const e of ['pointerup', 'touchend', 'click', 'keydown']) document.addEventListener(e, wake, { capture: true, passive: true });
-document.addEventListener('visibilitychange', () => { if (document.hidden) sleep(); else { wake(); catchUp(); } });
+document.addEventListener('visibilitychange', () => { if (document.hidden) { sleep(); sync.hidden(); } else { wake(); catchUp(); sync.visible(); } });
 
 // ---- the same game open twice: what was won in the other tab counts here as well, and this one begins with the cover.
 // Every change is kept at once, and nothing when a page is left: an old tab would put its old coins and pets over the new. ----
@@ -144,6 +182,16 @@ app.heard();
 load();
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});      // so that the pets are not cleared away
 app.title();
+// A link or a QR code from another device of the family: the key is taken out of the address at once, and shown to a grown-up.
+function invited() {
+  if (!location.hash.startsWith('#sync=')) return;
+  const key = keyIn(location.hash);
+  history.replaceState(history.state, '', location.pathname + location.search);
+  if (key) { if (document.getElementById('grown').open) document.getElementById('grown').close(); grownUps(app, key); }
+}
+window.addEventListener('hashchange', invited);
+invited();
+sync.now();
 if (/[?&]test\b/.test(location.search)) window.pets = { app, play, buy, read };       // for the tests in a browser
 
 // A copy for use without the internet. A newer version takes over once this page has everything it needs, and is seen the

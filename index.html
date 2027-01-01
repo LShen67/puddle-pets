@@ -5,7 +5,7 @@
 <title>Puddle Pets</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#8FD3F0">
-<meta name="description" content="First sums to ten, for small children. Win coins, and look after a pet of your own. No ads, no account, nothing leaves the device.">
+<meta name="description" content="First sums to ten, for small children. Win coins, and look after a pet of your own. No ads, no account.">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Puddle Pets">
@@ -24,7 +24,7 @@
 
     <section>
       <label class="field">Who is playing?<input id="g-name" type="text" maxlength="20" autocomplete="off" autocapitalize="words" spellcheck="false" placeholder="First name"></label>
-      <p class="note">It goes on the sign of the little house. It stays on this device.</p>
+      <p class="note">It goes on the sign of the little house. It stays on your own devices.</p>
     </section>
 
     <fieldset>
@@ -59,6 +59,38 @@
       <label><input type="checkbox" id="g-sounds"><span>Sounds</span></label>
     </section>
 
+    <section id="g-sync">
+      <h3>Same pet on two devices</h3>
+      <div id="g-sync-on" hidden>
+        <p id="g-sync-say" role="status"></p>
+        <div class="pills">
+          <button type="button" id="g-sync-now">Sync now</button>
+          <button type="button" id="g-sync-add">Add another device</button>
+          <button type="button" id="g-sync-stop">Stop on this device</button>
+        </div>
+        <div id="g-qr" hidden>
+          <p>On the other device, point the camera at this code and open the link.</p>
+          <div id="g-code"></div>
+          <button type="button" id="g-copy-link">Copy the key instead</button>
+          <p class="note">This code is the key to the shared copy. Show it to your own devices only, and don't post a picture of it.</p>
+        </div>
+      </div>
+      <div id="g-sync-off">
+        <div id="g-steps">
+          <p class="note">Coins, pets and sums are then shared through a private place on GitHub that only your key opens. Is it on already on another device? There, choose "Add another device".</p>
+          <ol>
+            <li><a id="g-page" target="_blank" rel="noopener">Open GitHub's page for a key</a>. Most of it is filled in.</li>
+            <li>Under "Repository access" choose "Only select repositories" and pick <b>puddle-pets-data</b>.</li>
+            <li>Tap "Generate token" and copy the key.</li>
+            <li>Paste it here:</li>
+          </ol>
+        </div>
+        <div id="g-invited" hidden><p id="g-invited-say"></p><button type="button" id="g-copy-key">Copy the key</button></div>
+        <div class="join"><input id="g-key" type="password" autocomplete="off" spellcheck="false" aria-label="Key" placeholder="github_pat_…"><button type="button" id="g-connect">Connect</button></div>
+        <p id="g-sync-wrong" class="bad" role="alert"></p>
+      </div>
+    </section>
+
     <section>
       <h3>Good to know</h3>
       <ul>
@@ -67,7 +99,7 @@
         <li>To keep it on the Home Screen like an app: in Safari choose Share, then Add to Home Screen. In Chrome open the menu, then Install or Add to Home screen.</li>
         <li>Small fingers soon find the way out. An iPad or iPhone can be kept to one app with Guided Access (Settings, Accessibility), an Android phone with App pinning (Settings, Security).</li>
       </ul>
-      <p class="note">No ads, no account, nothing is sent anywhere.</p>
+      <p class="note">No ads, no account. Nothing is sent anywhere, unless you switch on the same pet on two devices.</p>
     </section>
 
     <footer><button type="button" id="g-reset">Start all over</button><button class="ok">Back to the game</button></footer>

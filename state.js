@@ -1,4 +1,4 @@
-// Puddle Pets: what is remembered, on this device only. Coins, pets, what was bought, and how the sums are going. No page here.
+// Puddle Pets: what is remembered. Coins, pets, what was bought, and how the sums are going. No page here.
 
 import { within, STAGES } from './sums.js';
 
@@ -24,6 +24,7 @@ export const fresh = () => ({
   v: 1, coins: 0, stage: 0, run: 0, slips: 0, seen: {}, last: [],
   chosen: '', won: 0, pets: [], at: 0, own: [],
   rounds: 0, sums: 0, go: 0, goAt: 0, nap: 0, days: {},
+  born: 0,                               // when a grown-up last started all over
   set: { name: '', upto: 'grow', nap: 3, voice: true, sounds: true },
 });
 
@@ -36,7 +37,7 @@ export function read(text) {
   if (!k || typeof k !== 'object') return s;
   if (whole(k.coins, 0, FULL)) s.coins = k.coins;
   for (const x of ['run', 'slips', 'rounds', 'sums', 'go']) if (whole(k[x], 0, 1e6)) s[x] = k[x];
-  for (const x of ['goAt', 'nap']) if (Number.isFinite(k[x]) && k[x] >= 0) s[x] = k[x];
+  for (const x of ['goAt', 'nap', 'born']) if (Number.isFinite(k[x]) && k[x] >= 0) s[x] = k[x];
   const set = k.set && typeof k.set === 'object' ? k.set : {};
   if (typeof set.name === 'string') s.set.name = set.name.slice(0, 20);
   if (['grow', 5, 10].includes(set.upto)) s.set.upto = set.upto;

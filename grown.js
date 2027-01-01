@@ -4,13 +4,16 @@ import { make } from './stage.js';
 import { ICON } from './props.js';
 import { asleep, fresh, wakeUp } from './state.js';
 import { within } from './sums.js';
+import { keyPage } from './sync.js';
+import qrcode from './vendor/qrcode.js';
 
 const $ = (id) => document.getElementById(id);
 const HOLD = 1500;
 
 /** The lock. Small fingers tap it; only a finger that stays opens the page. */
-export function lock(open) {
-  const b = make('button.lock', { 'aria-label': 'For grown-ups: hold for two seconds' }, `${ICON.lock}<svg class="around" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="45"/></svg><span>Hold for grown-ups</span>`);
+/** bad: the sync needs a grown-up, so there is a dot on it */
+export function lock(open, bad = false) {
+  const b = make(`button.lock${bad ? '.bad' : ''}`, { 'aria-label': 'For grown-ups: hold for two seconds' }, `${ICON.lock}<svg class="around" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="45"/></svg><span>Hold for grown-ups</span>`);
   let timer = null;
   const stop = () => { clearTimeout(timer); timer = null; b.classList.remove('holding'); };
   const start = (ev) => {
@@ -32,7 +35,8 @@ export const level = (x) => (!x ? 0 : x.due ? 1 : x.ok >= 2 && x.ok / x.n >= 0.6
 
 let sure = 0;                            // when "Really?" was asked. (Out here, as the buttons below are told only once what to do)
 let before = null;                       // how far the child was: a grown-up who tries all the choices changes nothing by it
-export function grownUps(app) {
+/** invited: a key that came with a link from another device */
+export function grownUps(app, invited = '') {
   const d = $('grown');
   const { state } = app;
   const remember = () => { const { sums, stage, run, slips } = app.state; if (!before || before.sums !== sums) before = { sums, stage, run, slips }; };
@@ -68,7 +72,7 @@ export function grownUps(app) {
     d.dataset.ready = '1';
     $('g-name').addEventListener('input', () => { app.state.set.name = $('g-name').value.trim(); app.save(); });
     d.addEventListener('change', (ev) => {
-      if (ev.target.id === 'g-name') return;             // kept while typing. And Safari loses the next tap when the page is drawn anew under the finger
+      if (ev.target.id === 'g-name' || ev.target.id === 'g-key') return;             // kept while typing. And Safari loses the next tap when the page is drawn anew under the finger
       const s = app.state;
       if (ev.target.name === 'g-upto') { s.set.upto = ev.target.value === 'grow' ? 'grow' : +ev.target.value; const was = s.stage; s.stage = within(before.stage, s.set.upto); const same = s.stage === before.stage; s.run = same ? before.run : 0; s.slips = same ? before.slips : 0; if (was !== s.stage) app.forget(); }
       if (ev.target.name === 'g-nap') s.set.nap = +ev.target.value;
@@ -80,7 +84,7 @@ export function grownUps(app) {
     });
     $('g-wake').addEventListener('click', () => { wakeUp(app.state); app.save(); draw(); });
     $('g-reset').addEventListener('click', () => {
-      if (!sure) { sure = Date.now(); $('g-reset').textContent = 'Really? All coins and pets go. Tap again'; return; }
+      if (!sure) { sure = Date.now(); $('g-reset').textContent = `Really? All coins and pets go${app.sync.isOn() ? ', on every device' : ''}. Tap again`; return; }
       if (Date.now() - sure < 1000) return;            // a double tap is not an answer: nobody has read the question yet
       const { set } = app.state;
       app.reset({ ...fresh(), set, stage: within(0, set.upto) });
@@ -88,11 +92,68 @@ export function grownUps(app) {
       draw();
     });
     d.addEventListener('click', (ev) => { if (ev.target === d) d.close(); });
-    d.addEventListener('close', () => app.back());
+    d.addEventListener('close', () => { $('g-key').value = ''; $('g-qr').hidden = true; $('g-code').replaceChildren(); app.back(); });
+    syncing(app, draw);
   }
   app.hold();
   draw();
   d.showModal();
   d.scrollTop = 0;
+  drawSync(app, invited);
   return state;
+}
+
+// ---- the same pet on two devices ----
+const IPAD = /iP(hone|ad|od)/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+const ago = (at) => { const m = Math.round((Date.now() - at) / 60e3); return !at ? '' : m < 1 ? 'Last synced just now.' : m < 60 ? `Last synced ${m} ${m === 1 ? 'minute' : 'minutes'} ago.` : `Last synced ${new Date(at).toLocaleString('en-GB', { weekday: 'short', hour: 'numeric', minute: '2-digit' })}.`; };
+
+function drawSync(app, invited) {
+  const { on, status, words, at } = app.sync.status();
+  const bad = on && status === 'trouble';
+  $('g-sync-on').hidden = !on;
+  $('g-sync-off').hidden = on && !bad;
+  $('g-sync-say').textContent = !on ? '' : status === 'busy' ? 'Syncing…' : status === 'idle' ? `Sync is on. ${ago(at)}` : words;
+  $('g-sync-say').classList.toggle('bad', bad);
+  if (invited === undefined) return;
+  $('g-sync-wrong').textContent = '';
+  $('g-key').value = invited;
+  // On an iPad the link opens in Safari, but the app on the Home Screen keeps its things apart from Safari.
+  const apart = IPAD && !navigator.standalone;
+  $('g-invited').hidden = !invited;
+  $('g-steps').hidden = !!invited;
+  $('g-invited-say').textContent = apart ? 'The key from your other device is here. This page is Safari, and the app on the Home Screen keeps its own pet. So copy the key, open Puddle Pets from its icon, hold the lock there, and paste it under "Same pet on two devices".' : 'The key from your other device is here. Tap Connect, and the same pet lives on this device as well.';
+  $('g-copy-key').hidden = !apart;
+  if (invited) $('g-sync').scrollIntoView();
+}
+
+function syncing(app, draw) {
+  const { sync } = app;
+  $('g-page').href = keyPage(sync.store);
+  const copy = async (b, text) => { const was = b.textContent; try { await navigator.clipboard.writeText(text); b.textContent = 'Copied'; } catch (err) { b.textContent = 'That did not work'; } setTimeout(() => { b.textContent = was; }, 2500); };
+  const link = () => `${location.origin}${location.pathname.replace(/index\.html$/, '')}#sync=${encodeURIComponent(sync.key())}`;
+  const connect = async () => {
+    const b = $('g-connect');
+    if (b.disabled) return;
+    b.disabled = true; $('g-sync-wrong').textContent = ''; b.textContent = 'Connecting…';
+    const wrong = await sync.connect($('g-key').value);
+    b.disabled = false; b.textContent = 'Connect';
+    $('g-sync-wrong').textContent = wrong;
+    if (wrong) return;
+    $('g-key').value = '';
+    draw(); drawSync(app);
+  };
+  $('g-connect').addEventListener('click', connect);
+  $('g-key').addEventListener('keydown', (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); connect(); } });
+  $('g-copy-key').addEventListener('click', () => copy($('g-copy-key'), $('g-key').value));
+  $('g-sync-now').addEventListener('click', () => sync.now());
+  $('g-sync-add').addEventListener('click', () => {
+    const open = $('g-qr').hidden;
+    $('g-qr').hidden = !open;
+    if (!open) { $('g-code').replaceChildren(); return; }
+    const q = qrcode(0, 'M'); q.addData(link()); q.make();
+    $('g-code').innerHTML = q.createSvgTag({ cellSize: 4, margin: 12, scalable: true });
+  });
+  $('g-copy-link').addEventListener('click', () => copy($('g-copy-link'), sync.key()));
+  $('g-sync-stop').addEventListener('click', () => { sync.leave(); $('g-qr').hidden = true; $('g-code').replaceChildren(); drawSync(app, ''); });
+  document.addEventListener('synced', () => { if ($('grown').open) { if (sync.status().status === 'idle' && document.activeElement !== $('g-name')) { const at = $('grown').scrollTop; const asked = sure; if (!asked) draw(); $('grown').scrollTop = at; } drawSync(app); } });
 }
