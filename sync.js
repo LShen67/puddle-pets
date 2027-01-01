@@ -4,7 +4,7 @@
 // internet. A round is: read the shared copy, put it together with what is here (merge.js), send back what it was missing.
 
 import { merge, sharedOf, textOf } from './merge.js';
-import { read } from './state.js';
+import { fresh, read } from './state.js';
 
 const API = 'https://api.github.com';
 const KEPT = 'puddle-pets-sync';
@@ -171,8 +171,11 @@ export function createSync(host) {
     look() { if (isOn() && !going && !timer && status !== 'trouble' && since() > LOOK) now(); },
     visible() { if (isOn() && !going && (status === 'waiting' || since() > 4000)) now(); },
     hidden() { if (timer && status !== 'waiting') now(); },
-    /** Switches it on, or takes a new key in place of an old one. -> '' when it worked, or what is wrong */
-    async connect(text) {
+    /**
+     * Switches it on, or takes a new key in place of an old one. -> '' when it worked, or what is wrong; or { pets, coins }, what is
+     * left from before, when one of the devices was started all over. Then a grown-up says what counts: how is 'keep' or 'new'
+     */
+    async connect(text, how = '') {
       const key = keyIn(text);
       if (!key) return 'That does not look like a GitHub key. It starts with github_pat_ and is quite long.';
       let old;
@@ -180,7 +183,15 @@ export function createSync(host) {
         await checkStore(key);
         while (going) await going;
         old = load();
-        keep({ ...old, key, on: true, dev: old.dev || Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => b.toString(36)).join('') });
+        if (!old.base && !how) {
+          host.before();
+          const there = await look({ key });
+          const mine = host.state();
+          const left = there && (there.state.born < mine.born ? there.state : there.state.born > mine.born ? mine : null);
+          if (left && (left.pets.length || left.won || left.sums)) return { pets: left.pets.length, coins: left.coins };
+        }
+        // (agreed on nothing but an empty game: then the one that was started over later counts)
+        keep({ ...old, ...(how === 'new' ? { base: sharedOf(fresh()) } : {}), key, on: true, dev: old.dev || Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => b.toString(36)).join('') });
       } catch (err) { return err.kind ? err.message.replace(/ It will .*/, ' Please try again in a moment.') : 'That did not work. Please try again.'; }        // (it is not on yet, so nothing happens by itself)
       status = 'idle';
       const wrong = await now(true);                 // it also writes, so a key that may only read is noticed now

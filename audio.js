@@ -6,25 +6,58 @@ let out = null;                          // everything goes through here
 let wanted = { voice: true, sounds: true };
 export const settings = (s) => { wanted = s; if (!s.voice) hush(); };
 
-function context() {
-  if (ctx && ctx.state !== 'closed') return ctx;
+/** iPads and iPhones: a new iPad says that it is a Mac, but no Mac can be touched. */
+export const APPLE = /iP(hone|ad|od)/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+
+// Apple's sound system can get stuck when an app comes back from the background: it says that it runs, or that it will, and
+// stays silent. So it is never put to sleep there and woken again. It is closed, and the next tap makes a new one.
+let seen = null;                         // how far the clock of the sound was at the last tap
+let asked = 0;                           // since when it has been asked to wake
+let hum = null;
+function build() {
   const Kind = window.AudioContext || window.webkitAudioContext;
-  if (!Kind) return null;
-  ctx = new Kind();
-  // iPhones mute web pages with the ring switch, unless a page says that it plays media. Somebody who can't read needs the voice.
+  if (!Kind) return;
+  // iPhones and iPads mute web pages in silent mode, unless a page says that it plays media. Somebody who can't read needs the voice.
   if (navigator.audioSession) { try { navigator.audioSession.type = 'playback'; } catch (err) { /* an older one */ } }
+  else if (APPLE) {                      // older ones: as long as a silent recording plays, the rest is media as well
+    try { hum = hum || Object.assign(new Audio('data:audio/wav;base64,UklGRsQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YaAAAACAgICA' + 'gICA'.repeat(52)), { loop: true }); hum.play().catch(() => {}); } catch (err) { /* then not */ }
+  }
+  ctx = new Kind();
   out = ctx.createDynamicsCompressor();
   out.threshold.value = -10; out.ratio.value = 6;
   out.connect(ctx.destination);
-  return ctx;
+  seen = null; asked = 0;
+}
+function drop() { const old = ctx; ctx = null; out = null; if (hum) hum.pause(); if (old && old.state !== 'closed') old.close().catch(() => {}); }
+/** It should sound, and doesn't: its clock stands still, or it was asked to wake a while ago. */
+function stuck() {
+  const now = performance.now();
+  if (ctx.state !== 'running') return asked > 0 && now - asked > 700;
+  const still = seen && now - seen.at > 400 && ctx.currentTime === seen.clock;
+  if (!seen || now - seen.at > 400) seen = { at: now, clock: ctx.currentTime };
+  return still;
 }
 /** To be called in a tap: browsers only let a page sound after one, and phones put the sound to sleep after a call. */
-export function wake() {
-  const c = context();
-  if (c && c.state !== 'running' && !document.hidden) c.resume().catch(() => {});
+export function wake(tap = true) {
+  if (document.hidden) return;
+  if (tap && ctx && (ctx.state === 'closed' || stuck())) drop();
+  if (!ctx) { if (tap) build(); }
+  if (ctx && ctx.state !== 'running') { asked = asked || performance.now(); ctx.resume().then(() => { asked = 0; }, () => {}); }
 }
-export function sleep() { hush(); if (ctx && ctx.state === 'running') ctx.suspend().catch(() => {}); }
+export function sleep() { hush(); if (APPLE) drop(); else if (ctx && ctx.state === 'running') ctx.suspend().catch(() => {}); }
 const ready = () => ctx && ctx.state === 'running' && !document.hidden;
+
+/** For a grown-up who hears nothing: everything from the start, and something to listen to. -> does it run, as far as one can tell? */
+export async function tryOut() {
+  wanted = { voice: true, sounds: true };
+  drop(); build(); wake();
+  await awake();
+  const was = ctx ? ctx.currentTime : 0;
+  play('hooray');
+  await new Promise((ok) => { setTimeout(ok, 900); });
+  say('hello1');
+  return !!ready() && ctx.currentTime > was;
+}
 
 // ---- the voice ----
 let index = null;                        // id -> [from, length, milliseconds], where a sentence lies in voice.bin
@@ -51,12 +84,19 @@ async function fetchAll() {
     }
   }
 }
+/** Unpacks the recordings. It needs no tap, and has nothing to do with what sounds. */
+let unpack = null;
+function unpacker() {
+  const Kind = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+  for (const rate of [24000, 44100]) { if (!unpack && Kind) { try { unpack = new Kind(1, 1, rate); } catch (err) { /* older ones don't take every rate */ } } }
+  return unpack;
+}
 async function buffer(id) {
   if (made.has(id)) return made.get(id);
-  if (!index || !bytes || !index[id] || !context()) return null;
+  if (!index || !bytes || !index[id] || !unpacker()) return null;
   const [from, length] = index[id];
   const piece = bytes.slice(from, from + length);
-  const sound = await new Promise((ok) => { const p = ctx.decodeAudioData(piece, ok, () => ok(null)); if (p && p.catch) p.catch(() => ok(null)); });
+  const sound = await new Promise((ok) => { const p = unpack.decodeAudioData(piece, ok, () => ok(null)); if (p && p.catch) p.catch(() => ok(null)); });
   if (sound) made.set(id, sound);
   if (made.size > 120) made.delete(made.keys().next().value);
   return sound;

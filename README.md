@@ -46,7 +46,7 @@ Two to four right answers in a row, each at the first try, lead to the next stag
 
 ## For grown-ups
 
-Hold the small lock for two seconds. There is the child's name for the sign on the house, how far the sums may go, a chart of all 45 sums to ten (known well, getting there, still hard), the last seven days, nap time, voice and sounds.
+Hold the small lock for two seconds. There is a button to test the sound, the child's name for the sign on the house, how far the sums may go, a chart of all 45 sums to ten (known well, getting there, still hard), the last seven days, nap time, voice and sounds.
 
 Small fingers soon find the way out of an app. [Guided Access](https://support.apple.com/en-gb/111795) keeps an iPad or iPhone to one app, [app pinning](https://support.google.com/android/answer/9455138?hl=en-GB) an Android phone.
 
@@ -60,7 +60,7 @@ Off until a grown-up switches it on ("Same pet on two devices", behind the lock)
 2. On the first device follow the steps there. They open GitHub's page for a fine-grained key with "Contents: Read and write" filled in. Choose "Only select repositories", pick that one, and paste the key in the app.
 3. Then "Add another device" shows a code for the camera of the other one. On an iPad the link opens in Safari, but the app on the Home Screen keeps its own data: copy the key there, and paste it in the app.
 
-Every device has its own full copy and works without the internet. A few seconds after a change, and when the app is opened, it puts together what was done on both since they last agreed (`merge.js`). Coins, meals and sums add up. Nothing that was bought is lost, and the same thing bought on both is paid for once. The nap is for the child, so it counts on every device. "Start all over" does as well. Voice and sounds are set for each device. The key stays on the devices: it is never in the shared copy, and the code holds it in the part of the link that is not sent to a server.
+Every device has its own full copy and works without the internet. A few seconds after a change, and when the app is opened, it puts together what was done on both since they last agreed (`merge.js`). Coins, meals and sums add up. Nothing that was bought is lost, and the same thing bought on both is paid for once. The nap is for the child, so it counts on every device. "Start all over" does as well: pets, coins, the name and all settings go. When a device is connected after one of them was started over, the app asks what shall count. Voice and sounds are set for each device. The key stays on the devices: it is never in the shared copy, and the code holds it in the part of the link that is not sent to a server.
 
 ## The voice
 

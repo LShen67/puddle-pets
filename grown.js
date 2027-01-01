@@ -4,6 +4,7 @@ import { make } from './stage.js';
 import { ICON } from './props.js';
 import { asleep, fresh, wakeUp } from './state.js';
 import { within } from './sums.js';
+import { APPLE, tryOut } from './audio.js';
 import { keyPage } from './sync.js';
 import qrcode from './vendor/qrcode.js';
 
@@ -86,16 +87,17 @@ export function grownUps(app, invited = '') {
     });
     $('g-wake').addEventListener('click', () => { wakeUp(app.state); app.save(); draw(); });
     $('g-reset').addEventListener('click', () => {
-      if (!sure) { sure = Date.now(); $('g-reset').textContent = `Really? All coins and pets go${app.sync.isOn() ? ', on every device' : ''}. Tap again`; return; }
+      if (!sure) { sure = Date.now(); $('g-reset').textContent = `Really? Pets, coins, the name and all settings go${app.sync.isOn() ? ', on every device' : ''}. Tap again`; return; }
       if (Date.now() - sure < 1000) return;            // a double tap is not an answer: nobody has read the question yet
-      const { set } = app.state;
-      app.reset({ ...fresh(), set, stage: within(0, set.upto) });
+      app.reset(fresh());
       before = null; remember();
       draw();
+      $('g-reset').textContent = app.sync.isOn() ? 'Done. The other device follows when it is open' : 'Done. Everything is new';
     });
     d.addEventListener('click', (ev) => { if (ev.target === d) d.close(); });
-    d.addEventListener('close', () => { $('g-key').value = ''; $('g-qr').hidden = true; $('g-code').replaceChildren(); app.back(); });
+    d.addEventListener('close', () => { $('g-key').value = ''; $('g-qr').hidden = true; $('g-code').replaceChildren(); $('g-heard').textContent = ''; app.back(); });
     syncing(app, draw);
+    hearing();
   }
   app.hold();
   draw();
@@ -105,8 +107,16 @@ export function grownUps(app, invited = '') {
   return state;
 }
 
+// ---- is there no sound? ----
+function hearing() {
+  $('g-hear').addEventListener('click', async () => {
+    $('g-heard').textContent = 'Listen…';
+    const runs = await tryOut();
+    $('g-heard').textContent = `${runs ? 'You should have heard a tune, and now "Hello!". If not, turn the volume up' : 'This device does not let the app make a sound at the moment. Close the app completely and open it again. Also turn the volume up'}${APPLE ? ' and switch off silent mode. With version 26.0 or 26.1, apps on the Home Screen of an iPad or iPhone lose their sound after the first time: update it in Settings, General, Software Update. Until then, play in Safari.' : '.'}`;
+  });
+}
+
 // ---- the same pet on two devices ----
-const IPAD = /iP(hone|ad|od)/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
 const ago = (at) => { const m = Math.round((Date.now() - at) / 60e3); return !at ? '' : m < 1 ? 'Last synced just now.' : m < 60 ? `Last synced ${m} ${m === 1 ? 'minute' : 'minutes'} ago.` : `Last synced ${new Date(at).toLocaleString('en-GB', { weekday: 'short', hour: 'numeric', minute: '2-digit' })}.`; };
 
 function drawSync(app, invited) {
@@ -118,9 +128,10 @@ function drawSync(app, invited) {
   $('g-sync-say').classList.toggle('bad', bad);
   if (invited === undefined) return;
   $('g-sync-wrong').textContent = '';
+  $('g-ask').hidden = true;
   $('g-key').value = invited;
   // On an iPad the link opens in Safari, but the app on the Home Screen keeps its things apart from Safari.
-  const apart = IPAD && !navigator.standalone;
+  const apart = APPLE && !navigator.standalone;
   $('g-invited').hidden = !invited;
   $('g-steps').hidden = !!invited;
   $('g-invited-say').textContent = apart ? 'The key from your other device is here. This page is Safari, and the app on the Home Screen keeps its own pet. So copy the key, open Games for Leo from its icon, hold the lock there, and paste it under "Same pet on two devices".' : 'The key from your other device is here. Tap Connect, and the same pet lives on this device as well.';
@@ -133,18 +144,27 @@ function syncing(app, draw) {
   $('g-page').href = keyPage(sync.store);
   const copy = async (b, text) => { const was = b.textContent; try { await navigator.clipboard.writeText(text); b.textContent = 'Copied'; } catch (err) { b.textContent = 'That did not work'; } setTimeout(() => { b.textContent = was; }, 2500); };
   const link = () => `${location.origin}${location.pathname.replace(/index\.html$/, '')}#sync=${encodeURIComponent(sync.key())}`;
-  const connect = async () => {
+  const connect = async (how) => {
     const b = $('g-connect');
     if (b.disabled) return;
     b.disabled = true; $('g-sync-wrong').textContent = ''; b.textContent = 'Connecting…';
-    const wrong = await sync.connect($('g-key').value);
+    $('g-ask').hidden = true;
+    const wrong = await sync.connect($('g-key').value, how);
     b.disabled = false; b.textContent = 'Connect';
+    if (wrong.coins !== undefined) {
+      const { pets, coins } = wrong;
+      $('g-ask-say').textContent = `One of your devices was started all over, but there ${pets === 1 ? 'is' : 'are'} still ${pets || 'no'} ${pets === 1 ? 'pet' : 'pets'} and ${coins || 'no'} ${coins === 1 ? 'coin' : 'coins'} from before. What shall count?`;
+      $('g-ask').hidden = false;
+      return;
+    }
     $('g-sync-wrong').textContent = wrong;
     if (wrong) return;
     $('g-key').value = '';
     draw(); drawSync(app);
   };
-  $('g-connect').addEventListener('click', connect);
+  $('g-connect').addEventListener('click', () => connect());
+  $('g-ask-keep').addEventListener('click', () => connect('keep'));
+  $('g-ask-new').addEventListener('click', () => connect('new'));
   $('g-key').addEventListener('keydown', (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); connect(); } });
   $('g-copy-key').addEventListener('click', () => copy($('g-copy-key'), $('g-key').value));
   $('g-sync-now').addEventListener('click', () => sync.now());

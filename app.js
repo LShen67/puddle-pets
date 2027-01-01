@@ -1,6 +1,6 @@
 // Puddle Pets: the program. It remembers, goes from one screen to the next, and keeps small hands from leaving by accident.
 
-import { load, play, settings, sleep, wake } from './audio.js';
+import { APPLE, load, play, settings, sleep, wake } from './audio.js';
 import { Home, Party, Pay, petPicture, Shop, Title, Who } from './home.js';
 import { grownUps, lock } from './grown.js';
 import { Sum, THEMES } from './play.js';
@@ -105,7 +105,7 @@ const app = {
   /** While the grown-ups' page is open, the game stands still. When it closes, the screen begins once more. */
   hold() { if (app.now) { app.now.end(); app.now = null; } settings({ voice: false, sounds: false }); },
   back() { app.heard(); if (app.now) return; if (petOf(app.state)) app.home(false); else app.title(); },
-  reset(state) { app.state = { ...state, born: Math.max(Date.now(), app.state.born + 1) }; app.going = null; app.save(); },
+  reset(state) { app.state = { ...state, born: Math.max(Date.now(), app.state.born + 1) }; app.going = null; app.shelf = 'food'; app.save(); },
 };
 
 // ---- the other device: what was done there arrives here ----
@@ -154,8 +154,9 @@ window.addEventListener('online', () => sync.visible());
 function readSaved() { try { return localStorage.getItem(SAVED); } catch (err) { return null; } }
 
 // ---- sound: browsers let a page sound only after a tap, and phones put it to sleep again after a call ----
-for (const e of ['pointerup', 'touchend', 'click', 'keydown']) document.addEventListener(e, wake, { capture: true, passive: true });
-document.addEventListener('visibilitychange', () => { if (document.hidden) { sleep(); sync.hidden(); } else { wake(); catchUp(); sync.visible(); } });
+// (Apple counts a tap only when the finger has left: a new sound system made a moment earlier would stay asleep)
+for (const e of APPLE ? ['touchend', 'click', 'keydown'] : ['pointerup', 'touchend', 'click', 'keydown']) document.addEventListener(e, () => wake(), { capture: true, passive: true });
+document.addEventListener('visibilitychange', () => { if (document.hidden) { sleep(); sync.hidden(); } else { wake(false); catchUp(); sync.visible(); } });
 
 // ---- the same game open twice: what was won in the other tab counts here as well, and this one begins with the cover.
 // Every change is kept at once, and nothing when a page is left: an old tab would put its old coins and pets over the new. ----

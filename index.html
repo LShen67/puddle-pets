@@ -57,6 +57,8 @@
     <section class="switches">
       <label><input type="checkbox" id="g-voice"><span>Voice</span></label>
       <label><input type="checkbox" id="g-sounds"><span>Sounds</span></label>
+      <button type="button" id="g-hear">Test the sound</button>
+      <p id="g-heard" class="note" role="status"></p>
     </section>
 
     <section id="g-sync">
@@ -87,6 +89,7 @@
         </div>
         <div id="g-invited" hidden><p id="g-invited-say"></p><button type="button" id="g-copy-key">Copy the key</button></div>
         <div class="join"><input id="g-key" type="password" autocomplete="off" spellcheck="false" aria-label="Key" placeholder="github_pat_…"><button type="button" id="g-connect">Connect</button></div>
+        <div id="g-ask" role="alert" hidden><p id="g-ask-say"></p><div class="pills"><button type="button" id="g-ask-keep">Keep the old pets and coins</button><button type="button" id="g-ask-new">Start all over on both</button></div></div>
         <p id="g-sync-wrong" class="bad" role="alert"></p>
       </div>
     </section>

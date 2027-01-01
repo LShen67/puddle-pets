@@ -236,3 +236,17 @@ test('a key is pasted while a sync is on its way: what that one brought does not
   const a = device(g, home({ coins: 5 }), { fetch: slow }); const b = device(g); await a.sync.connect(KEY); await b.sync.connect(KEY); earn(b.state, 3); await b.sync.now();
   const p = a.sync.connect(KEY); await a.sync.now(); assert.equal(await p, ''); assert.equal(a.state.coins, 8); end(a, b);
 });
+
+test('started all over before connecting: a grown-up is asked, and both answers do what they say', async () => {
+  for (const [later, how] of [['first', 'keep'], ['first', 'new'], ['second', 'keep'], ['second', 'new']]) {
+    const g = hub(); const old = home({ coins: 6, sums: 7, own: ['ball'] }); const again = () => ({ ...fresh(), born: 5 });
+    const a = device(g, later === 'first' ? again() : copy(old)); const b = device(g, later === 'first' ? copy(old) : again());
+    assert.equal(await a.sync.connect(KEY), ''); const n = g.puts;
+    assert.deepEqual(await b.sync.connect(KEY), { pets: 1, coins: 6 }); assert.ok(!b.sync.isOn() && g.puts === n, 'nothing happens before the answer');
+    assert.equal(await b.sync.connect(KEY, how), ''); await a.sync.now(); await b.sync.now();
+    for (const d of [a, b]) assert.deepEqual([d.state.pets.length, d.state.coins, d.state.sums, d.state.own.length], how === 'keep' ? [1, 6, 7, 1] : [0, 0, 0, 0], `${later} ${how}`);
+    end(a, b);
+  }
+  // nothing from before: no question
+  const g = hub(); const a = device(g, home({ coins: 3 })); const b = device(g); await a.sync.connect(KEY); assert.equal(await b.sync.connect(KEY), ''); end(a, b);
+});

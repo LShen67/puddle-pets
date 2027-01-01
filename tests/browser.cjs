@@ -298,8 +298,7 @@ const check = (name, ok, more) => {
       await page.click('#g-voice'); check('the voice can be off', (await state(page)).set.voice === false);
       await page.fill('#g-name', '<b>Sam</b> & "Co"'); await page.dblclick('#g-reset'); check('starting over asks first, and a double tap is no answer', (await state(page)).pets.length === 1 && /Really/.test(await page.textContent('#g-reset')));
       await page.click('#grown .ok'); await page.waitForTimeout(200); check('the name is on the house, as plain text', (await page.textContent('.place text')).includes('Sam') && await page.locator('.place text b').count() === 0);
-      await hold(page); await page.click('#g-reset'); check('it asks every time', (await state(page)).pets.length === 1 && /Really/.test(await page.textContent('#g-reset'))); await page.waitForTimeout(1050); await page.click('#g-reset'); const k = await state(page); check('then everything is new, but not the settings', !k.pets.length && k.coins === 0 && k.set.name.includes('Sam') && k.set.upto === 5); await page.click('.closer'); await page.waitForTimeout(150); check('and it begins with the cover', await at(page) === 'Title');
-      await hold(page); await page.click('[name="g-upto"][value="10"]'); await page.click('#g-reset'); await page.waitForTimeout(1050); await page.click('#g-reset'); check('starting over keeps to sums to ten, when they were chosen', (await state(page)).stage === 4);
+      await hold(page); await page.click('#g-reset'); check('it asks every time', (await state(page)).pets.length === 1 && /Really/.test(await page.textContent('#g-reset'))); await page.waitForTimeout(1050); await page.click('#g-reset'); const k = await state(page); check('then everything is new, the name and the settings as well, and it says so', !k.pets.length && k.coins === 0 && !k.sums && !Object.keys(k.seen).length && k.set.name === '' && k.set.upto === 'grow' && k.set.voice && await page.inputValue('#g-name') === '' && /Done/.test(await page.textContent('#g-reset')), JSON.stringify(k.set)); await page.click('.closer'); await page.waitForTimeout(150); check('and it begins with the cover, which asks for the name', await at(page) === 'Title' && await page.isVisible('.ask input'));
     }),
 
     'a whole hand': () => run('a whole hand', PHONE, HOME(), async (page) => {
@@ -457,6 +456,25 @@ const check = (name, ok, more) => {
       await page.waitForTimeout(500); await enter(page); await page.waitForFunction(() => window.petsHeard.includes('want.apple'), null, { timeout: 9000 }); await page.waitForTimeout(200);
       check('the first sentence waits for it', /^hello/.test(await page.evaluate(() => window.played[0])), (await page.evaluate(() => window.played)).join());
     }, { hurry: 1 }),
+
+    'the sound comes back': async () => {
+      const IPAD = 'Mozilla/5.0 (iPad; CPU OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1';
+      // heard: how many recordings began in a sound system that really runs
+      const watch = (page) => page.evaluate(() => { window.made = []; window.heard = 0; window.lame = false; const Real = window.AudioContext; window.AudioContext = class extends Real { constructor(...x) { super(...x); this.lame = window.lame; window.made.push(this); } get state() { return this.lame ? 'suspended' : super.state; } resume() { return this.lame ? new Promise(() => {}) : super.resume(); } }; const start = AudioBufferSourceNode.prototype.start; AudioBufferSourceNode.prototype.start = function (...x) { if (!this.loop && this.context.state === 'running') window.heard += 1; return start.apply(this, x); }; });
+      const away = (page, gone) => page.evaluate((x) => { Object.defineProperty(document, 'hidden', { value: x, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); }, gone);
+      for (const [kind, device] of [['iPad', { ...PHONE, userAgent: IPAD }], ['other', PHONE]]) await run(`the sound comes back, ${kind}`, device, HOME(), async (page) => {
+        await watch(page); await enter(page); await page.waitForFunction(() => window.heard > 0); const first = await page.evaluate(() => window.made.length);
+        await away(page, true); await page.waitForTimeout(200); await away(page, false); await page.waitForTimeout(200);
+        const before = await page.evaluate(() => window.heard); await tap(page, '.bankbox'); await page.waitForFunction((n) => window.heard > n, before, { timeout: 5000 }).catch(() => {});
+        const r = await page.evaluate(() => [window.made.length, window.heard, window.made.filter((c) => c.state === 'running').length]);
+        check(`${kind}: after the app was away, the first tap is heard again`, r[1] > before && r[2] === 1, r.join()); check(kind === 'iPad' ? 'and there the sound system is a new one, the old one closed' : 'elsewhere it goes on with the same one', r[0] === first + (kind === 'iPad' ? 1 : 0), r.join());
+        // one that says it will wake, and never does
+        await page.evaluate(() => { window.lame = true; for (const c of window.made) c.lame = true; }); await tap(page, '.bankbox'); await page.waitForTimeout(900); await page.evaluate(() => { window.lame = false; });
+        const now = await page.evaluate(() => window.heard); await tap(page, '.bankbox'); await page.waitForFunction((n) => window.heard > n, now, { timeout: 5000 }).catch(() => {}); check('a sound system that is stuck is replaced by the next tap', await page.evaluate(() => window.heard) > now);
+        await hold(page); const n = await page.evaluate(() => window.heard); await page.click('#g-hear'); await page.waitForFunction(() => /You should have heard/.test(document.getElementById('g-heard').textContent), null, { timeout: 8000 }); await page.waitForTimeout(150);
+        check('a grown-up can test it, and reads what may be wrong', await page.evaluate(() => window.heard) > n && /silent mode/.test(await page.textContent('#g-heard')) === (kind === 'iPad')); await page.click('#grown .ok'); await page.waitForTimeout(100); check('and the message is gone afterwards', (await page.textContent('#g-heard')) === '');
+      }, { hurry: 1 });
+    },
 
     'under the camera': () => run('under the camera', PHONE, HOME(), async (page, context) => {
       if (KIND !== 'chromium') return;
