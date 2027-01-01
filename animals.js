@@ -1,39 +1,14 @@
 // Puddle Pets: all the animals, drawn here. Everybody has the same build; ears, faces, tails and colours make the difference.
 // The moods are classes on the picture or around it: glad (laughs), shut (sleeps).
 
+import { ball, blend, haze, mix, sheen, soft } from './light.js';
+
 const INK = '#2B2350';
 const ell = (cx, cy, rx, ry, fill, more = '') => `<ellipse cx="${cx}" cy="${cy}" rx="${rx}" ry="${ry}" fill="${fill}" ${more}/>`;
 const path = (d, fill, more = '') => `<path d="${d}" fill="${fill}" ${more}/>`;
 const line = (d, colour, width, more = '') => `<path d="${d}" fill="none" stroke="${colour}" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round" ${more}/>`;
 const flip = (x) => `<g transform="translate(200 0) scale(-1 1)">${x}</g>`;
 const both = (x) => x + flip(x);
-
-// ---- light and shade ----
-// Every colour becomes round: lit from the upper left, deeper on the other side, and a little lighter again at the very edge,
-// where the light comes back from the ground. The shade is never grey, but a darker neighbour of the colour itself.
-// The blends are kept once for the whole page; the pictures only point to them, so many animals stay quick.
-const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
-const mix = (a, b, t) => { const [x, y] = [rgb(a), rgb(b)]; return `#${x.map((v, i) => Math.round(v + (y[i] - v) * t).toString(16).padStart(2, '0')).join('')}`; };
-const made = new Set();
-let shelf = null;
-function blend(id, stops, kind = 'cx=".36" cy=".24" r=".95"') {
-  if (typeof document === 'undefined') return '';
-  if (!shelf || !shelf.isConnected) {
-    made.clear();
-    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-    svg.setAttribute('width', '0'); svg.setAttribute('height', '0'); svg.setAttribute('aria-hidden', 'true'); svg.style.position = 'absolute';
-    shelf = document.createElementNS('http://www.w3.org/2000/svg', 'defs');
-    svg.append(shelf); document.body.append(svg);
-  }
-  if (!made.has(id)) { made.add(id); shelf.insertAdjacentHTML('beforeend', `<radialGradient id="${id}" ${kind}>${stops.map(([at, colour, see = 1]) => `<stop offset="${at}" stop-color="${colour}"${see < 1 ? ` stop-opacity="${see}"` : ''}/>`).join('')}</radialGradient>`); }
-  return `url(#${id})`;
-}
-/** A round thing of this colour. tint: what its shade leans to */
-const ball = (c, tint) => blend(`b${c.slice(1)}${tint.slice(1)}`, [[0, mix(c, '#FFFBF0', 0.46)], [0.34, mix(c, '#FFF3D8', 0.14)], [0.66, c], [0.93, mix(c, tint, 0.42)], [1, mix(c, tint, 0.3)]]) || c;
-/** A tummy or a muzzle: soft fur, without an edge */
-const soft = (c, tint) => blend(`s${c.slice(1)}`, [[0, mix(c, '#FFFFFF', 0.6)], [0.6, c], [0.86, mix(c, tint, 0.1)], [1, mix(c, tint, 0.14), 0]], 'cx=".47" cy=".42" r=".56"') || c;
-const haze = (id, colour, most) => blend(id, [[0, colour, most], [0.45, colour, most * 0.72], [1, colour, 0]], 'cx=".5" cy=".5" r=".5"') || 'none';
-const sheen = (x, y, w, h, turn = -24, most = 0.5) => ell(x, y, w, h, haze(`sheen${most * 100}`, '#FFFFFF', most), `transform="rotate(${turn} ${x} ${y})"`);
 
 // ---- what each animal has of its own ----
 // fur, dark (ears, feet), light (tummy, muzzle), tint (the shade); glow: the light in the eyes; ears behind the head, face on
@@ -144,7 +119,7 @@ function eyes(k, covered) {
   const [w, h] = k.iris ? [8, 11] : [10.6 * big, 12.8 * big];
   const dark = blend(`eye${k.glow.slice(1)}`, [[0, mix(k.glow, '#FFD9A0', 0.25)], [0.3, mix(k.glow, '#2B1B3F', 0.45)], [0.62, '#2A1D3E'], [1, '#150E28']], 'cx=".5" cy=".98" r=".95"') || INK;
   const gold = k.iris ? blend('gold', [[0, '#FFF08A'], [0.45, '#FFD22E'], [0.82, '#F7A81B'], [1, '#B8620F']], 'cx=".45" cy=".62" r=".62"') || '#FFD02E' : '';
-  const open = at.map(([x, y]) => `<g class="blink" style="transform-origin:${x}px ${y}px">${k.iris ? (covered ? '' : ell(x, y + 1.6, 18.6, 18.6, k.tint, 'opacity=".32"') + ell(x, y, 17, 17, gold)) : ell(x, y + 1.4, w + 1.6, h + 1.2, k.eyes ? '#5B7A4A' : k.tint, 'opacity=".22"')}${ell(x, y, w, h, dark)}${ell(x - w * 0.32, y - h * 0.36, w * 0.4, h * 0.36, '#fff')}${ell(x + w * 0.36, y + h * 0.36, w * 0.19, h * 0.16, '#fff', 'opacity=".9"')}</g>`).join('');
+  const open = at.map(([x, y]) => `<g class="blink" style="transform-origin:${x}px ${y}px">${k.iris ? (covered ? '' : ell(x, y + 1.6, 18.6, 18.6, k.tint, 'opacity=".32"') + ell(x, y, 17, 17, gold)) : ell(x, y + 1.4, w + 1.6, h + 1.2, k.eyes ? '#5B7A4A' : k.tint, 'opacity=".22"')}<g class="gaze">${ell(x, y, w, h, dark)}${ell(x - w * 0.32, y - h * 0.36, w * 0.4, h * 0.36, '#fff')}${ell(x + w * 0.36, y + h * 0.36, w * 0.19, h * 0.16, '#fff', 'opacity=".9"')}</g></g>`).join('');
   const lid = k.eyes ? at.map(([x, y]) => ell(x, y - 0.5, 20.6, 20.6, k.fur)).join('') : '';
   const shut = lid + at.map(([x, y]) => line(`M${x - 11} ${y} q11 10 22 0`, INK, 4.6)).join('');
   const glad = lid + at.map(([x, y]) => line(`M${x - 11} ${y + 5} q11 -15 22 0`, INK, 5.2)).join('');

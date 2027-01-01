@@ -18,13 +18,21 @@ export function make(what, more = {}, inside = '') {
   return el;
 }
 
+/** It sinks in under the finger, and stays down long enough to be seen. (Only the looks; the styles know "down".) */
+function press(el) {
+  const from = Date.now();
+  el.classList.add('down');
+  const up = () => { for (const e of ['pointerup', 'pointercancel']) window.removeEventListener(e, up); setTimeout(() => el.classList.remove('down'), Math.max(0, 130 - (Date.now() - from))); };
+  for (const e of ['pointerup', 'pointercancel']) window.addEventListener(e, up);
+}
+
 /**
  * What a finger does, right when it touches: small children press long, slide a little, or use the whole hand. A mouse and
  * a keyboard work as well. Only one call for each touch.
  */
 export function onTap(el, fn) {
   let touched = 0;
-  el.addEventListener('pointerdown', (ev) => { if (ev.button) return; touched = ev.timeStamp; if (!el.disabled) fn(ev); });
+  el.addEventListener('pointerdown', (ev) => { if (ev.button) return; touched = ev.timeStamp; if (!el.disabled) { press(el); fn(ev); } });
   el.addEventListener('click', (ev) => { if (ev.detail === 0 && ev.timeStamp - touched > 700 && !el.disabled) fn(ev); });      // from the keyboard
 }
 
@@ -83,6 +91,29 @@ export function fly(el, to, { high = 0.35, ms = 460, turn = 0, grow = true } = {
 export const bounce = (el, ms = 420) => animate(el, [{ transform: 'scale(1)' }, { transform: 'scale(1.14,.88)' }, { transform: 'scale(.92,1.12) translateY(-8%)' }, { transform: 'scale(1.04,.97)' }, { transform: 'scale(1)' }], ms);
 export const wobble = (el) => animate(el, [{ transform: 'rotate(0)' }, { transform: 'rotate(-7deg)' }, { transform: 'rotate(6deg)' }, { transform: 'rotate(-4deg)' }, { transform: 'rotate(0)' }], 420);
 export const popIn = (el, delay = 0) => animate(el, [{ transform: 'scale(0)', opacity: 0 }, { transform: 'scale(1.12)', opacity: 1, offset: 0.7 }, { transform: 'scale(1)', opacity: 1 }], 380, { delay, fill: 'backwards', ease: 'out' });
+
+// ---- from one screen to the next ----
+let finger = { x: 0, y: 0, at: -1e9 };
+document.addEventListener('pointerdown', (ev) => { finger = { x: ev.clientX, y: ev.clientY, at: Date.now() }; }, { capture: true, passive: true });
+/** All of the screen but a puddle: its edge is a ring of points, never quite round, and always the same number, so that it can grow. */
+const hole = (W, H, x, y, r) => { const ring = Array.from({ length: 91 }, (_, i) => { const a = ((i % 90) / 90) * Math.PI * 2; const far = r * (1 + 0.08 * Math.sin(a * 3 + 1) + 0.055 * Math.sin(a * 7)); return `${(x + Math.cos(a) * far).toFixed(1)}px ${(y + Math.sin(a) * far * 0.92).toFixed(1)}px`; }); return `polygon(evenodd, 0px 0px, ${W}px 0px, ${W}px ${H}px, 0px ${H}px, 0px 0px, ${ring.join()})`; };
+/**
+ * The new screen shows through a puddle that grows in the old one, from where the finger was, with a bright edge of water.
+ * The new one lies there complete and takes every tap from the first moment; the old one is only a picture above it, for half a second.
+ */
+export function opens(host, old) {
+  const { left, top, width: W, height: H } = host.getBoundingClientRect();
+  const there = Date.now() - finger.at < 1600;
+  const [x, y] = there ? [finger.x - left, finger.y - top] : [W / 2, H / 2];
+  const all = (Math.hypot(Math.max(x, W - x), Math.max(y, H - y)) / 0.92) * 1.17;
+  const water = make('i.water');
+  old.classList.add('past');
+  old.setAttribute('aria-hidden', 'true');
+  host.append(water, old);
+  const grows = (el, more) => animate(el, [{ clipPath: hole(W, H, x, y, 0) }, { clipPath: hole(W, H, x, y, all * more) }], 480, { ease: 'cubic-bezier(.5,.05,.6,.95)', fill: 'both' });
+  grows(old, 1.18);
+  return grows(water, 1).then(() => { old.remove(); water.remove(); });
+}
 
 // ---- drops, confetti, hearts: things that fly off and are gone ----
 const bit = (kind, colour) => {

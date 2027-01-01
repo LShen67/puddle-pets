@@ -42,11 +42,17 @@ Two to four right answers in a row, each at the first try, lead to the next stag
 
 - The first pet is chosen at the start, and won with the first five sums. There are a red dragon, a stegosaurus, a piglet, a puppy, a kitten, a bunny, a dinosaur and a duckling. All the animals were drawn for this game.
 - It asks for something to eat, gets muddy and wants to be rubbed clean, wears what is bought for it, and grows. It is never ill, sad or cross: nothing bad happens to a child who stays away.
-- In the shop, things are paid for coin by coin, counted aloud. Nothing costs more than ten, and the piggy bank holds twenty: amounts that can be seen.
+- In the shop, the pet looks at something that there are enough coins for, and points at it. Things are paid for coin by coin, out of the pig and into the till, counted aloud. Nothing costs more than ten, and the piggy bank holds twenty: amounts that can be seen.
+- At home its eyes follow the finger, and now and then a butterfly comes by. While there is something to count, nothing else moves about. Devices that are set to less movement show no splash between the screens and no butterfly.
 
 ## For grown-ups
 
-Hold the small lock for two seconds. There are recordings of your own voice (see below), a button to test the sound, the child's name for the sign on the house, how far the sums may go, a chart of all 45 sums to ten (known well, getting there, still hard), the last seven days, nap time, voice and sounds.
+Hold the small lock for two seconds. The page has four parts:
+
+- **Progress**: a chart of all 45 sums to ten (known well, getting there, still hard), the last seven days, the child's name for the sign on the house, some tips, and "Start all over".
+- **Sums**: how far they may go, and nap time.
+- **Voice**: voice and sounds on or off, a button to test the sound, and recordings of your own voice (see below).
+- **Sync**: the same pet on two devices (see below). When it needs you, there is a red dot on the lock, and the page opens here.
 
 Small fingers soon find the way out of an app. [Guided Access](https://support.apple.com/en-gb/111795) keeps an iPad or iPhone to one app, [app pinning](https://support.google.com/android/answer/9455138?hl=en-GB) an Android phone.
 
@@ -85,8 +91,9 @@ Plain JavaScript modules, no build step.
 | `sync.js`, `merge.js` | The same pet on two devices: the exchange with GitHub, and putting two copies together |
 | `vendor/qrcode.js` | Draws the code for the other device: QR Code Generator by Kazuhiko Arase, MIT licence |
 | `animals.js`, `props.js`, `scenes.js` | All the drawings |
+| `light.js` | Light and shade for them: every plain colour becomes round |
 | `audio.js` | The voice, and the sounds (made here, not recorded) |
-| `stage.js` | Tapping, moving, and scenes that can be left at any moment |
+| `stage.js` | Tapping, moving, the splash between two screens, and scenes that can be left at any moment |
 | `app.js` | What comes after what |
 | `sw.js`, `tools/stamp.mjs` | A copy for use without the internet. After changing any file run `node tools/stamp.mjs` |
 

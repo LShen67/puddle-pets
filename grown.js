@@ -35,6 +35,13 @@ export function lock(open, bad = false) {
 /** How well a sum is known: 0 not met, 1 hard, 2 getting there, 3 knows it */
 export const level = (x) => (!x ? 0 : x.due ? 1 : x.ok >= 2 && x.ok / x.n >= 0.6 ? 3 : 2);
 
+const PARTS = ['progress', 'sums', 'voice', 'sync'];
+/** One of the four parts of the page. */
+function part(which) {
+  for (const p of PARTS) { $(`g-part-${p}`).hidden = p !== which; $(`g-tab-${p}`).setAttribute('aria-selected', String(p === which)); $(`g-tab-${p}`).tabIndex = p === which ? 0 : -1; }
+  $('grown').scrollTop = 0;
+}
+
 let sure = 0;                            // when "Really?" was asked. (Out here, as the buttons below are told only once what to do)
 let before = null;                       // how far the child was: a grown-up who tries all the choices changes nothing by it
 /** News from the other device while this page is open: the child is as far as it says, unless it is only the choice here that holds it back. */
@@ -74,6 +81,10 @@ export function grownUps(app, invited = '') {
   remember();
   if (!d.dataset.ready) {
     d.dataset.ready = '1';
+    PARTS.forEach((p, i) => {
+      $(`g-tab-${p}`).addEventListener('click', () => part(p));
+      $(`g-tab-${p}`).addEventListener('keydown', (ev) => { const step = { ArrowRight: 1, ArrowLeft: 3 }[ev.key]; if (!step) return; const to = PARTS[(i + step) % 4]; part(to); $(`g-tab-${to}`).focus(); });
+    });
     $('g-name').addEventListener('input', () => { app.state.set.name = $('g-name').value.trim(); app.save(); });
     d.addEventListener('change', (ev) => {
       if (ev.target.id === 'g-name' || ev.target.id === 'g-key') return;             // kept while typing. And Safari loses the next tap when the page is drawn anew under the finger
@@ -105,7 +116,8 @@ export function grownUps(app, invited = '') {
   app.hold();
   draw();
   if (!d.open) d.showModal();            // (a link from the other device can come while it is open)
-  d.scrollTop = 0;
+  // it opens where a grown-up is needed: a key that came with a link, or a sync that has stopped; else with how it is going
+  part(invited || app.sync.status().status === 'trouble' ? 'sync' : 'progress');
   drawSync(app, invited);
   $('g-mine-say').textContent = '';
   showTakes().catch(() => {});
@@ -163,6 +175,7 @@ const ago = (at) => { const m = Math.round((Date.now() - at) / 60e3); return !at
 function drawSync(app, invited) {
   const { on, status, words, at } = app.sync.status();
   const bad = on && status === 'trouble';
+  $('g-tab-sync').classList.toggle('bad', bad);
   $('g-sync-on').hidden = !on;
   $('g-sync-off').hidden = on && !bad;
   $('g-sync-say').textContent = !on ? '' : status === 'busy' ? 'Syncing…' : status === 'idle' ? `Sync is on. ${ago(at)}` : words;
@@ -177,7 +190,6 @@ function drawSync(app, invited) {
   $('g-steps').hidden = !!invited;
   $('g-invited-say').textContent = apart ? 'The key from your other device is here. This page is Safari, and the app on the Home Screen keeps its own pet. So copy the key, open Games for Leo from its icon, hold the lock there, and paste it under "Same pet on two devices".' : 'The key from your other device is here. Tap Connect, and the same pet lives on this device as well.';
   $('g-copy-key').hidden = !apart;
-  if (invited) $('g-sync').scrollIntoView();
 }
 
 function syncing(app, draw) {

@@ -35,18 +35,23 @@ const check = (name, ok, more) => {
   // (Chromium has a pretend microphone for tests: it beeps)
   const browser = await engine.launch(KIND === 'chromium' ? { args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] } : {});
 
-  async function run(name, device, state, fn, { host = '127.0.0.1', hurry = 5, reduced = false } = {}) {
+  async function run(name, device, state, fn, { host = '127.0.0.1', hurry = 5, reduced = false, splash = false } = {}) {
     if (process.env.ONLY && !name.includes(process.env.ONLY)) return;
     const context = await browser.newContext({ ...device, serviceWorkers: host === 'localhost' ? 'allow' : 'block', reducedMotion: reduced ? 'reduce' : 'no-preference' });
     const page = await context.newPage();
     page.setDefaultTimeout(KIND === 'chromium' ? 9000 : 20000);
+    // on the grown-ups' page a person first chooses the part where something is
+    for (const what of ['click', 'fill', 'dblclick']) { const plain = page[what].bind(page); page[what] = async (sel, ...more) => { await page.evaluate((s) => { const p = document.querySelector(s) && document.querySelector(s).closest('.part'); if (p && p.hidden) document.getElementById(p.getAttribute('aria-labelledby')).click(); }, sel); return plain(sel, ...more); }; }
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
     page.on('console', (m) => { if (m.type() === 'error' && !/Failed to load/.test(m.text())) errors.push(m.text()); });
-    await page.addInitScript(([s, h]) => {
+    await page.addInitScript(([s, h, wet]) => {
       window.petsHeard = []; window.petsHurry = h;
+      // The old screen lies under the new one for a moment, and a test would find its cards as well. So it goes at once,
+      // except where the splash itself matters.
+      if (!wet) new MutationObserver(() => { for (const x of document.querySelectorAll('.past, .water')) x.remove(); }).observe(document, { childList: true, subtree: true });
       if (s && !sessionStorage.getItem('seeded')) { sessionStorage.setItem('seeded', '1'); localStorage.setItem('puddle-pets', typeof s === 'string' ? s : JSON.stringify(s)); }
-    }, [state, hurry]);
+    }, [state, hurry, splash]);
     try {
       await page.goto(`http://${host}:${port}/${host === 'localhost' ? 'puddle-pets/' : ''}?test`);
       await page.waitForFunction(() => window.pets);
@@ -57,6 +62,8 @@ const check = (name, ok, more) => {
     } catch (e) { check(`${name} came to a stop: ${e.message.split('\n')[0]}`, false, errors.join(' | ')); }
     await context.close();
   }
+  // somewhere on earth it is the middle of the day: in the evening the home is dark
+  const midday = ((h) => `Etc/GMT${h < 0 ? h : `+${h}`}`)(new Date().getUTCHours() - 12);
   // what a child does, and what the app remembers
   const state = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('puddle-pets') || 'null'));
   const heard = (page) => page.evaluate(() => window.petsHeard);
@@ -299,12 +306,49 @@ const check = (name, ok, more) => {
       await page.waitForFunction(() => window.petsHeard.includes('bigger'), null, { timeout: 9000 }); check('the third meal makes it bigger, and that is seen when it has eaten', eating === small && await size() > small, `${small} ${eating} ${await size()}`);
     }),
 
+    'from place to place': () => run('from place to place', { ...PHONE, timezoneId: midday }, HOME({ coins: 6, own: ['ball'], pets: [{ kind: 'puppy', fed: 2, wear: {}, wish: '' }, { kind: 'bunny', fed: 0, wear: {}, wish: '' }] }), async (page) => {
+      await enter(page); await still(page);
+      // the splash: the new place works from the first moment, and nothing of the old one stays
+      const go = (what, ...x) => page.evaluate(([w, y]) => { window.pets.app[w](...y); return [...document.querySelectorAll('.scene')].map((e) => `${e.classList[1]}${e.classList.contains('past') ? ' past' : ''}`).join(); }, [what, x]);
+      const both = await go('shop', 'toys'); check('the new screen opens over the old one', both === 'shop,home past', both);
+      check('and every tap goes to the new one at once', await page.evaluate(() => [[20, 20], [195, 420], [380, 830], [300, 600]].every(([x, y]) => { const e = document.elementFromPoint(x, y); return e && !e.closest('.past, .water'); })));
+      await page.waitForFunction(() => document.querySelectorAll('.scene').length === 1 && !document.querySelector('.water')); check('then the old one is gone', true);
+      await go('home'); await go('shop', 'food'); await go('home'); check('somebody quick: never more than two screens', await page.evaluate(() => document.querySelectorAll('.scene').length) === 2); await page.waitForFunction(() => document.querySelectorAll('.scene').length === 1);
+      await press(page, 'button.head[aria-label="bunny"]'); check('another pet in the same place: no splash', await page.locator('.past').count() === 0 && await page.locator('.buddy .bunny').count() === 1);
+      // the pet looks where the finger is, and at the butterfly
+      const eyes = () => page.evaluate(() => { const a = document.querySelector('.buddy .animal').style; return [parseFloat(a.getPropertyValue('--gx')) || 0, parseFloat(a.getPropertyValue('--gy')) || 0]; });
+      const to = (x, y) => page.evaluate(([a, b]) => document.querySelector('.home.scene').dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientX: a, clientY: b })), [x, y]);
+      await to(5, 400); const [l] = await eyes(); await to(385, 400); const [r] = await eyes(); await to(195, 5); const [, u] = await eyes(); check('its eyes follow the finger', l < -1 && r > 1 && u < -1, [l, r, u].join());
+      await page.waitForSelector('.butterfly', { state: 'attached', timeout: 20000 }); check('a butterfly comes by, and is in nobody\'s way', await page.evaluate(() => getComputedStyle(document.querySelector('.butterfly')).pointerEvents) === 'none');
+      await page.waitForFunction(() => !document.querySelector('.butterfly'), null, { timeout: 15000 });
+      // the shop: the pet shows something that there are enough coins for
+      await go('shop', 'toys'); await page.waitForSelector('.customer:is(.left, .right)'); check('in the shop the pet points at something', true);
+      await page.evaluate(() => { window.pets.app.state.coins = 0; window.pets.app.shop('toys'); }); await page.waitForTimeout(500); check('but not when there is no money for anything', await page.locator('.customer:is(.left, .right)').count() === 0);
+      // paying: the pig holds all the coins, and the till opens when everything is paid
+      await page.evaluate(() => { window.pets.app.state.coins = 6; window.pets.app.pay('teddy', 'shop'); }); await page.waitForTimeout(300);
+      check('all the coins are in the pig', await page.evaluate(() => { const p = document.querySelector('.pig').getBoundingClientRect(); const c = [...document.querySelectorAll('.pig .coinb')].map((x) => x.getBoundingClientRect()); return c.length === 6 && c.every((x) => x.left > p.left && x.right < p.right && x.top > p.top && x.bottom < p.bottom); }));
+      for (let i = 0; i < 4; i += 1) await press(page, '.purse .coinb', i); await page.waitForSelector('.till.open'); check('the till opens', await page.locator('.case .got').count() === 4);
+      await page.waitForFunction(() => window.pets.app.now.constructor.name === 'Home');
+      // while a sum is there, nothing flies about, and no eyes follow
+      await page.evaluate(() => { window.pets.app.going = { themes: Array(5).fill('puddle'), k: 1, coins: 0, sum: { a: 2, b: 1, total: 3, choices: [2, 3, 4] } }; window.pets.app.sum(); }); await everybodyIn(page); check('nothing flies about while sums are done', await page.locator('.butterfly').count() === 0);
+      // a card sinks in under the finger, and the right one lights up
+      await page.waitForFunction(() => window.pets.app.now.asking); await press(page, '.card[data-n="3"]'); check('a card sinks in, and the right one lights up', await page.evaluate(() => { const c = document.querySelector('.card[data-n="3"]'); return c.classList.contains('down') && c.classList.contains('yes'); })); await page.evaluate(() => window.dispatchEvent(new PointerEvent('pointerup'))); await page.waitForTimeout(200); check('and comes up again', await page.locator('.card.down').count() === 0);
+    }, { hurry: 4, splash: true }),
+
+    'with less movement': () => run('with less movement', { ...PHONE, timezoneId: midday }, HOME({ coins: 6 }), async (page) => {
+      await enter(page); await page.evaluate(() => window.pets.app.shop('toys')); check('no splash', await page.locator('.scene').count() === 1); await page.evaluate(() => window.pets.app.home()); await page.waitForTimeout(2500); check('and no butterfly', await page.locator('.butterfly').count() === 0);
+    }, { hurry: 9, reduced: true }),
+
     'grown-ups': () => run('grown-ups', PHONE, HOME({ seen: { '1+1': { n: 3, ok: 3, due: false }, '4+1': { n: 2, ok: 0, due: true } } }), async (page) => {
       await tap(page, '.lock'); await page.waitForTimeout(250); check('a tap on the lock opens nothing', !(await page.evaluate(() => document.getElementById('grown').open)));
       await hold(page);
       check('holding it does', await page.evaluate(() => document.getElementById('grown').open));
       check('the game stands still meanwhile', await at(page) === 'none');
       check('how it is going', await page.locator('#g-chart .k3').count() === 1 && await page.locator('#g-chart .k1').count() === 1 && await page.locator('#g-chart .k0').count() === 43, await page.textContent('#g-sums'));
+      const parts = () => page.$$eval('.part', (l) => l.filter((x) => !x.hidden).map((x) => x.id).join());
+      check('it opens with how it is going, and shows one part at a time', await parts() === 'g-part-progress' && await page.isVisible('#g-chart') && !(await page.isVisible('#g-voice')));
+      for (const p of ['sums', 'voice', 'sync', 'progress']) { await page.click(`#g-tab-${p}`); check(`the part "${p}"`, await parts() === `g-part-${p}` && await page.getAttribute(`#g-tab-${p}`, 'aria-selected') === 'true'); const long = await page.evaluate(() => document.getElementById('grown').scrollHeight / document.getElementById('grown').clientHeight); check(`"${p}" is no longer than a screen and a half`, long < 1.5, long); }
+      await page.focus('#g-tab-progress'); await page.keyboard.press('ArrowLeft'); check('the arrow keys change the part', await parts() === 'g-part-sync'); await page.click('#g-tab-progress');
       await page.click('[name="g-upto"][value="10"]'); check('sums to ten at once', (await state(page)).stage === 4);
       await page.click('[name="g-upto"][value="grow"]'); check('who only tries the choices changes nothing by it', (await state(page)).stage === 1);
       await page.click('[name="g-upto"][value="5"]'); check('or to five only', (await state(page)).stage === 1);
@@ -394,7 +438,7 @@ const check = (name, ok, more) => {
       check('while paying, no coins change', (await state(page)).coins === 5); await page.evaluate(() => window.pets.app.home(false)); await till(page, () => window.pets.app.state.coins === 8); check('but right after', true);
       // the key runs out: a dot on the lock. Starting over counts for both
       await page.evaluate(() => { const k = JSON.parse(localStorage.getItem('puddle-pets-sync')); window.good = k.key; k.key = `github_pat_${'zz'.repeat(20)}`; localStorage.setItem('puddle-pets-sync', JSON.stringify(k)); return window.pets.app.sync.now(); });
-      check('a key that has run out puts a dot on the lock', await page.locator('.lock.bad').count() === 1); await hold(page); check('and a new one can be pasted', await page.isVisible('#g-key') && /run out/.test(await page.textContent('#g-sync-say'))); await page.fill('#g-key', KEY); await page.click('#g-connect'); await till(page, () => document.getElementById('g-sync-off').hidden);
+      check('a key that has run out puts a dot on the lock', await page.locator('.lock.bad').count() === 1); await hold(page); check('and on the part that needs somebody', await page.locator('#g-tab-sync.bad').count() === 1); check('a new one can be pasted there', await page.isVisible('#g-key') && /run out/.test(await page.textContent('#g-sync-say'))); await page.fill('#g-key', KEY); await page.click('#g-connect'); await till(page, () => document.getElementById('g-sync-off').hidden);
       await page.click('#g-reset'); check('it says that all devices start over', /every device/.test(await page.textContent('#g-reset'))); await page.waitForTimeout(1050); await page.click('#g-reset'); await page.evaluate(() => window.pets.app.sync.now()); await two.evaluate(() => window.pets.app.sync.now()); await till(two, () => window.pets.app.now && window.pets.app.now.constructor.name === 'Title'); check('and they do', !(await state(two)).pets.length);
       await page.click('#g-sync-stop'); check('stopping forgets the key', await page.evaluate(() => localStorage.getItem('puddle-pets-sync')) === null && await page.isVisible('#g-steps')); check('no errors on the second device', !wrong.length, wrong.join()); await c2.close();
     }),
@@ -504,7 +548,7 @@ const check = (name, ok, more) => {
       await page.evaluate(() => { Math.random = () => 0.9; }); check('not after every one', !/own/.test(await right(2))); check('but always after the fifth', /own/.test(await right(4)));
       await page.reload(); await page.waitForFunction(() => window.pets); await enter(page); await page.evaluate(() => { Math.random = () => 0.9; }); check('it is still there the next day', /own/.test(await right(4)));
       check('and nobody else gets it', !/own\.|voices/.test(await page.evaluate(() => localStorage.getItem('puddle-pets'))));
-      await page.evaluate(() => window.pets.app.home(false)); await page.waitForTimeout(150); await hold(page); await page.waitForSelector('.take'); await page.click('.take .gone'); check('deleting asks first', await page.locator('.take').count() === 1); await page.click('.take .gone'); await page.waitForFunction(() => !document.querySelector('.take')); check('then it is gone', true);
+      await page.evaluate(() => window.pets.app.home(false)); await page.waitForTimeout(150); await hold(page); await page.waitForSelector('.take', { state: 'attached' }); await page.click('.take .gone'); check('deleting asks first', await page.locator('.take').count() === 1); await page.click('.take .gone'); await page.waitForFunction(() => !document.querySelector('.take')); check('then it is gone', true);
       await take(1500); await page.click('#g-reset'); check('starting over says that it goes as well', /your recording on this one/.test(await page.textContent('#g-reset')), await page.textContent('#g-reset')); await page.waitForTimeout(1050); await page.click('#g-reset'); await page.waitForFunction(() => !document.querySelector('.take')); check('and it does', true);
     }, { hurry: 5 }),
 
@@ -598,13 +642,13 @@ const check = (name, ok, more) => {
         seen.add(await at(page));
         const s = await state(page); if (s && (s.coins < 0 || s.coins > 20 || s.stage < 0 || s.stage > 6 || new Set(s.pets.map((p) => p.kind)).size !== s.pets.length)) bad = JSON.stringify(s);
         if (await page.evaluate(() => document.getElementById('grown').open)) bad = 'the grown-ups page is open';
-        if (await page.evaluate(() => document.querySelectorAll('.scene').length) !== 1) bad = 'not one scene, but another number';
+        if (await page.evaluate(() => document.querySelectorAll('.scene:not(.past)').length) !== 1) bad = 'not one scene, but another number';
       }
       const s = await state(page);
       check(`toddler ${seed}: ${taps} touches, nothing broke`, !bad, bad || `${[...seen].join(' ')}; ${s ? `${s.sums} sums, ${s.coins} coins, ${s.pets.length} pets` : 'nothing kept'}`);
       const left = await page.evaluate(() => document.querySelectorAll('.bit').length); await page.waitForTimeout(3000); check('and nothing is left lying about', await page.evaluate(() => document.querySelectorAll('.bit').length) <= 60, left);
       check('it still works', await page.evaluate(() => !!window.pets.app.now && window.pets.app.now.scene.on));
-    }, { hurry });
+    }, { hurry, splash: true });
   }
 
   // three at a time; the one without the internet switches the server off, so it goes last and alone

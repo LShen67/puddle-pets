@@ -3,7 +3,7 @@
 import { Scene, animate, bounce, burst, confetti, fly, make, nobody, onTap, popIn, still, wobble } from './stage.js';
 import { counted, play, say, soon } from './audio.js';
 import { animal, TOP } from './animals.js';
-import { bank, basket, coin, heart, ICON, picture, soap, splash } from './props.js';
+import { bank, basket, butterfly, coin, heart, ICON, picture, piggy, soap, splash, standing } from './props.js';
 import { cover, GOAL, home as homePlace } from './scenes.js';
 import { asleep, buy, canBuy, dress, FULL, owns, PART, petOf, PETS, priceOf, ROUND, SHELVES, SHOP, sizeOf } from './state.js';
 
@@ -11,6 +11,18 @@ const some = (...list) => list[Math.floor(Math.random() * list.length)];
 export const petPicture = (pet, more = {}) => animal(pet.kind, { wear: pet.wear || {}, ...more });
 const evening = () => { const h = new Date().getHours(); return h >= 19 || h < 6; };
 const coins = (n) => `<span class="price p${n}" aria-hidden="true">${`<i>${coin()}</i>`.repeat(n)}</span>`;
+
+/** A pet looks at a place on the screen (or straight ahead again). */
+function look(pet, x, y) {
+  const svg = pet && pet.querySelector('.animal');
+  if (!svg) return;
+  const r = svg.getBoundingClientRect();
+  const dx = x === undefined ? 0 : x - r.left - r.width / 2;
+  const dy = x === undefined ? 0 : y - r.top - r.height * 0.45;
+  const far = Math.max(r.width * 0.8, Math.hypot(dx, dy));
+  svg.style.setProperty('--gx', `${((dx / far) * 3.4).toFixed(2)}px`);
+  svg.style.setProperty('--gy', `${((dy / far) * 3).toFixed(2)}px`);
+}
 
 /** What all these screens have: a place behind, a field in front that stays clear of the camera and the corners. */
 class Screen {
@@ -161,7 +173,32 @@ export class Home extends Screen {
     this.big(sizeOf(this.pet) - (grew ? 1 : 0));        // it grows when it has eaten, not before
     this.drawGarden(got);
     this.place();
-    if (this.napping) this.night(hello); else this.day(got, hello);
+    if (this.napping) this.night(hello); else { this.day(got, hello); this.life(night); }
+  }
+
+  /** Small things that go on by themselves: the pet looks where the finger is, and now and then a butterfly comes by. */
+  life(night) {
+    const { scene, body } = this;
+    let seen = 0;                          // when it last looked at a finger
+    const eyes = (ev) => { seen = Date.now(); look(body, ev.clientX, ev.clientY); };
+    for (const e of ['pointerdown', 'pointermove']) this.el.addEventListener(e, eyes, { passive: true });
+    scene.run(async () => { for (;;) { await scene.wait(1200); if (seen && Date.now() - seen > 2600 && !this.guest) { seen = 0; look(body); } } });
+    if (night || still()) return;
+    scene.run(async () => {
+      for (;;) {
+        await scene.wait(5000 + Math.random() * 7000);
+        if (this.washing || this.busy || document.hidden) continue;
+        const { width: W, height: H } = this.el.getBoundingClientRect();
+        const guest = this.guest = make('i.butterfly', { 'aria-hidden': 'true' }, butterfly(...some(['#F58ABF', '#FFE07A'], ['#6FC3F2', '#FFF3C4'], ['#FFB04A', '#FFF0B0'])));
+        this.field.before(guest);
+        const from = Math.random() < 0.5 ? 1 : 0;
+        const y = H * (0.16 + Math.random() * 0.14);
+        const steps = Array.from({ length: 15 }, (_, i) => { const t = i / 14; const x = -60 + (W + 120) * (from ? 1 - t : t); return { transform: `translate(${x.toFixed(0)}px, ${(y + Math.sin(t * 9) * H * 0.05 + Math.sin(t * 23) * H * 0.018).toFixed(0)}px) rotate(${(from ? -1 : 1) * 14}deg)`, easing: 'ease-in-out' }; });
+        const over = animate(guest, steps, 9000, { ease: 'line' }).then(() => { guest.remove(); this.guest = null; });
+        while (this.guest) { if (Date.now() - seen > 2600) { const r = guest.getBoundingClientRect(); look(body, r.left, r.top); } await Promise.race([over, scene.wait(260)]); scene.check(); }
+        if (!seen) look(body);
+      }
+    });
   }
 
   drawPet(pet = this.pet) { this.body.innerHTML = petPicture(pet, { cls: this.napping ? 'shut' : '' }); }
@@ -407,6 +444,7 @@ export class Shop extends Screen {
       this.tabs.append(b);
     }
     this.shelf = make('div.shelf');
+    this.el.prepend(make('div.floor'));
     this.field.append(make('div.top', {}, [back, this.customer, purse]), this.tabs, this.shelf);
     this.dressUp();
     this.show(shelf);
@@ -414,7 +452,7 @@ export class Shop extends Screen {
     this.tell('shop', { every: 15000 });
   }
 
-  dressUp() { this.customer.innerHTML = petPicture(petOf(this.s)); }
+  dressUp() { this.customer.innerHTML = petPicture(petOf(this.s)); look(this.customer); }
 
   show(shelf) {
     const { app, s, scene } = this;
@@ -422,9 +460,10 @@ export class Shop extends Screen {
     for (const b of this.tabs.children) b.classList.toggle('on', b.dataset.shelf === shelf);
     const ids = Object.keys(SHOP[shelf]).filter((id) => shelf !== 'pets' || !owns(s, id));
     this.shelf.className = `shelf n${ids.length}`;
-    this.shelf.replaceChildren(...ids.map((id, i) => {
+    this.shelf.style.setProperty('--lines', ids.some((id) => !owns(s, id) && priceOf(id) > 5) ? 2 : 1);
+    const wares = ids.map((id, i) => {
       const mine = owns(s, id);
-      const b = make(`button.ware${mine ? '.mine' : canBuy(s, id) ? '' : '.dear'}`, { 'aria-label': `${id}${mine ? '' : `, ${priceOf(id)} coins`}` }, `<span class="pic">${shelf === 'pets' ? animal(id) : picture(id)}</span>${mine ? `<span class="have">${ICON.tick}</span>` : coins(priceOf(id))}`);
+      const b = make(`button.ware${mine ? '.mine' : canBuy(s, id) ? '' : '.dear'}`, { 'aria-label': `${id}${mine ? '' : `, ${priceOf(id)} coins`}` }, `<span class="pic">${shelf === 'pets' ? animal(id).replace('<svg ', '<svg preserveAspectRatio="xMidYMax" ') : standing(id)}</span><span class="board">${mine ? `<span class="have">${ICON.tick}</span>` : coins(priceOf(id))}</span>`);
       const worn = () => { b.classList.toggle('worn', petOf(s).wear[PART[id]] === id); };
       worn();
       popIn(b, i * 60);
@@ -452,22 +491,43 @@ export class Shop extends Screen {
       });
       b.addEventListener('worn', worn);
       return b;
-    }));
+    });
+    this.shelf.replaceChildren(...wares, make('i.niche'), make('i.niche'));          // (empty places; the styles know how many are needed)
+    this.wants(ids, wares);
+  }
+
+  /** The pet looks at something that there are enough coins for, and points at it; best at what it would like to eat. */
+  wants(ids, wares) {
+    const { s, scene, customer } = this;
+    customer.classList.remove('left', 'right');
+    look(customer);
+    const can = ids.filter((id) => !owns(s, id) && canBuy(s, id));
+    if (!can.length) return;
+    const ware = wares[ids.indexOf(can.includes(petOf(s).wish) ? petOf(s).wish : some(...can))];
+    scene.run(async () => {
+      await scene.wait(900);
+      if (!ware.isConnected || this.leaving) return;
+      const a = ware.getBoundingClientRect();
+      const b = customer.getBoundingClientRect();
+      look(customer, a.left + a.width / 2, a.top + a.height / 2);
+      customer.classList.add(a.left + a.width / 2 < b.left + b.width / 2 ? 'left' : 'right');
+      bounce(ware.querySelector('.pic'));
+    });
   }
 }
 
-// ---- paying: coin by coin, counted aloud ----
+// ---- paying: coin by coin out of the pig into the till, counted aloud ----
 export class Pay extends Screen {
   constructor(host, app, id, from) {
-    super(host, 'pay.sky-day');
+    super(host, 'pay');
     const { scene } = this;
     const s = app.state;
     const price = priceOf(id);
     const back = make('button.round.small.home', { 'aria-label': 'Back' }, ICON.back);
     onTap(back, () => { if (paid) return; play('tap'); if (from === 'home') app.home(false); else app.shop(); });
-    const ware = make('div.ware.big', {}, `<span class="pic">${id in SHOP.pets ? animal(id) : picture(id)}</span>`);
+    const ware = make('div.ware.big', {}, `<span class="pic">${id in SHOP.pets ? animal(id) : standing(id)}</span>`);
     const slots = make(`div.slots.n${price}`, {}, Array.from({ length: price }, () => make('i')));
-    const purse = make('div.purse', { style: `--rows:${Math.ceil(s.coins / 5)}` });
+    const purse = make('div.purse');
     let k = 0;
     let busy = Promise.resolve();
     let paid = false;
@@ -485,6 +545,7 @@ export class Pay extends Screen {
           if (!scene.on) return;
           const slot = slots.children[mine - 1];
           play('coin'); say(`n${mine}`);
+          bounce(pig.firstElementChild, 300);
           fly(c.firstElementChild, slot, { high: 0.2, ms: 380, turn: 360 }).then(() => { if (!scene.on) return; c.style.visibility = 'hidden'; slot.innerHTML = coin(); slot.classList.add('got'); play('clink'); bounce(slot); });
           await scene.wait(counted(mine));
           if (mine < price) return;
@@ -492,6 +553,7 @@ export class Pay extends Screen {
           await scene.wait(260);
           play('hooray');
           ware.classList.add('sold');
+          till.classList.add('open');
           burst(scene, ware.getBoundingClientRect(), { kind: 'star', n: 12, size: 26, far: 170, up: 170, ms: 1000 });
           const r = buy(s, id);
           app.save();
@@ -501,7 +563,11 @@ export class Pay extends Screen {
       });
       purse.append(c);
     }
-    this.field.append(make('div.top', {}, [back]), ware, slots, purse);
+    const drawer = make('i.drawer');
+    const till = make('div.till', {}, [ware, make('div.case', {}, [slots, drawer])]);
+    const pig = make('div.pig', { style: `--rows:${Math.ceil(s.coins / 5)}` }, [make('div.face', {}, piggy()), purse]);
+    this.el.prepend(make('div.floor'));
+    this.field.append(back, till, pig);
     this.place();
     soon('yours', ...Array.from({ length: price }, (_, i) => `n${i + 1}`));
     this.tell(`pay${price}`, { every: 8000, show: () => [...purse.children].find((c) => !c.used) });

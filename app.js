@@ -5,7 +5,7 @@ import { Home, Party, Pay, petPicture, Shop, Title, Who } from './home.js';
 import { grownUps, lock } from './grown.js';
 import { Sum, THEMES } from './play.js';
 import { asleep, bringHome, buy, canBuy, count, earn, friendsOf, owns, petOf, read, ROUND, roundDone } from './state.js';
-import { nobody } from './stage.js';
+import { nobody, opens, still } from './stage.js';
 import { learn, nextSum } from './sums.js';
 import { createSync, keyIn, storeOf } from './sync.js';
 import { kept as voices } from './voices.js';
@@ -28,12 +28,14 @@ const app = {
   lock: () => lock(() => grownUps(app), sync.status().status === 'trouble'),
   get sync() { return sync; },
 
-  /** Takes the old screen away and puts the new one up. */
-  show(make) {
+  /** Takes the old screen away and puts the new one up. quick: without the splash between them, when it is the same place drawn anew */
+  show(make, quick = false) {
     const old = app.now;
     app.now = null;
     if (old) old.end();
+    for (const x of host.querySelectorAll('.past, .water')) x.remove();          // somebody was quicker than the splash
     app.now = make();
+    if (old && !quick && !still() && !document.hidden) opens(host, old.el);
   },
 
   title() { app.show(() => new Title(host, app)); },
@@ -41,10 +43,10 @@ const app = {
   /** hello: false, true, or 'morning' after a nap. calm: drawn anew while nobody was there, so it says nothing */
   home(hello = false, { got = null, grew = false, calm = false } = {}) {
     if (!petOf(app.state)) { if (app.state.chosen) app.round(); else app.show(() => new Who(host, app)); return; }
-    app.show(() => new Home(host, app, { got, grew, hello, calm }));
+    app.show(() => new Home(host, app, { got, grew, hello, calm }), calm || app.now instanceof Home);
   },
 
-  shop(shelf = app.shelf, calm = false) { if (asleep(app.state)) { app.home(false, { calm }); return; } app.show(() => new Shop(host, app, shelf, calm)); },
+  shop(shelf = app.shelf, calm = false) { if (asleep(app.state)) { app.home(false, { calm }); return; } app.show(() => new Shop(host, app, shelf, calm), calm || app.now instanceof Shop); },
 
   pay(id, from) {
     // it was tapped, and right then the other device spent the coins, or bought the same

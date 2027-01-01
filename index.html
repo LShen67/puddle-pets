@@ -20,100 +20,113 @@
 
 <dialog id="grown" aria-labelledby="g-title">
   <form method="dialog">
-    <header><h2 id="g-title">For grown-ups</h2><button class="closer" aria-label="Close">×</button></header>
+    <div class="head">
+      <header><h2 id="g-title">For grown-ups</h2><button class="closer" aria-label="Close">×</button></header>
+      <div class="parts" role="tablist" aria-label="Parts of this page"><button type="button" role="tab" id="g-tab-progress" aria-controls="g-part-progress">Progress</button><button type="button" role="tab" id="g-tab-sums" aria-controls="g-part-sums">Sums</button><button type="button" role="tab" id="g-tab-voice" aria-controls="g-part-voice">Voice</button><button type="button" role="tab" id="g-tab-sync" aria-controls="g-part-sync">Sync</button></div>
+    </div>
 
-    <section>
-      <label class="field">Who is playing?<input id="g-name" type="text" maxlength="20" autocomplete="off" autocapitalize="words" spellcheck="false" placeholder="First name"></label>
-      <p class="note">It goes on the sign of the little house. It stays on your own devices.</p>
-    </section>
+    <div class="part" id="g-part-progress" role="tabpanel" aria-labelledby="g-tab-progress">
+      <section>
+        <h3>How it is going</h3>
+        <p id="g-sums"></p>
+        <div id="g-chart" role="img"></div>
+        <p class="key"><span><i class="k3"></i>knows it</span> <span><i class="k2"></i>getting there</span> <span><i class="k1"></i>still hard</span> <span><i class="k0"></i>not met yet</span></p>
+        <div id="g-days" role="img"></div>
+      </section>
 
-    <fieldset>
-      <legend>Sums</legend>
-      <label><input type="radio" name="g-upto" value="grow"><span><b>Grow by themselves</b>Start with answers up to 3. Right at the first try a few times, and they get bigger, up to 10. Two slips, and they get easier again.</span></label>
-      <label><input type="radio" name="g-upto" value="5"><span><b>Answers up to 5 only</b></span></label>
-      <label><input type="radio" name="g-upto" value="10"><span><b>Answers up to 10 at once</b></span></label>
-    </fieldset>
+      <section>
+        <label class="field">Who is playing?<input id="g-name" type="text" maxlength="20" autocomplete="off" autocapitalize="words" spellcheck="false" placeholder="First name"></label>
+        <p class="note">It goes on the sign of the little house. It stays on your own devices.</p>
+      </section>
 
-    <section>
-      <h3>How it is going</h3>
-      <p id="g-sums"></p>
-      <div id="g-chart" role="img"></div>
-      <p class="key"><i class="k3"></i>knows it <i class="k2"></i>getting there <i class="k1"></i>still hard <i class="k0"></i>not met yet</p>
-      <div id="g-days" role="img"></div>
-    </section>
+      <details>
+        <summary>Good to know</summary>
+        <ul>
+          <li>Each friend that is tapped is counted aloud. The last number tells how many there are: that is the idea to talk about together.</li>
+          <li>A wrong answer costs nothing. They are counted once more, and then there is another try.</li>
+          <li>To keep it on the Home Screen like an app: in Safari choose Share, then Add to Home Screen. In Chrome open the menu, then Install or Add to Home screen.</li>
+          <li>Small fingers soon find the way out. An iPad or iPhone can be kept to one app with Guided Access (Settings, Accessibility), an Android phone with App pinning (Settings, Security).</li>
+        </ul>
+        <p class="note">No ads, no account. Nothing is sent anywhere, unless you switch on the same pet on two devices.</p>
+      </details>
 
-    <fieldset>
-      <legend>Nap time</legend>
-      <p class="note">After some rounds of five sums the pet falls asleep for half an hour. A calm way to stop.</p>
-      <div class="pills">
-        <label><input type="radio" name="g-nap" value="2"><span>After 2 rounds</span></label>
-        <label><input type="radio" name="g-nap" value="3"><span>3 rounds</span></label>
-        <label><input type="radio" name="g-nap" value="5"><span>5 rounds</span></label>
-        <label><input type="radio" name="g-nap" value="0"><span>Never</span></label>
-      </div>
-      <button type="button" id="g-wake" hidden>Wake the pet up now</button>
-    </fieldset>
+      <section><button type="button" id="g-reset">Start all over</button></section>
+    </div>
 
-    <section class="switches">
-      <label><input type="checkbox" id="g-voice"><span>Voice</span></label>
-      <label><input type="checkbox" id="g-sounds"><span>Sounds</span></label>
-      <button type="button" id="g-hear">Test the sound</button>
-      <p id="g-heard" class="note" role="status"></p>
-    </section>
+    <div class="part" id="g-part-sums" role="tabpanel" aria-labelledby="g-tab-sums">
+      <fieldset>
+        <legend>Sums</legend>
+        <label><input type="radio" name="g-upto" value="grow"><span><b>Grow by themselves</b>Start with answers up to 3. Right at the first try a few times, and they get bigger, up to 10. Two slips, and they get easier again.</span></label>
+        <label><input type="radio" name="g-upto" value="5"><span><b>Answers up to 5 only</b></span></label>
+        <label><input type="radio" name="g-upto" value="10"><span><b>Answers up to 10 at once</b></span></label>
+      </fieldset>
 
-    <section id="g-mine">
-      <h3>Your own voice</h3>
-      <p class="note">Say "Well done!" with the child's name. Your voice is heard after some of the right answers, and always after the fifth. Up to four recordings of five seconds: everybody in the family can have one. They stay on this device.</p>
-      <div id="g-takes"></div>
-      <button type="button" id="g-record">Record</button>
-      <p id="g-mine-say" class="note" role="status"></p>
-    </section>
-
-    <section id="g-sync">
-      <h3>Same pet on two devices</h3>
-      <div id="g-sync-on" hidden>
-        <p id="g-sync-say" role="status"></p>
+      <fieldset>
+        <legend>Nap time</legend>
+        <p class="note">After some rounds of five sums the pet falls asleep for half an hour. A calm way to stop.</p>
         <div class="pills">
-          <button type="button" id="g-sync-now">Sync now</button>
-          <button type="button" id="g-sync-add">Add another device</button>
-          <button type="button" id="g-sync-stop">Stop on this device</button>
+          <label><input type="radio" name="g-nap" value="2"><span>After 2 rounds</span></label>
+          <label><input type="radio" name="g-nap" value="3"><span>3 rounds</span></label>
+          <label><input type="radio" name="g-nap" value="5"><span>5 rounds</span></label>
+          <label><input type="radio" name="g-nap" value="0"><span>Never</span></label>
         </div>
-        <div id="g-qr" hidden>
-          <p>On the other device, point the camera at this code and open the link.</p>
-          <div id="g-code"></div>
-          <button type="button" id="g-copy-link">Copy the key instead</button>
-          <p class="note">This code is the key to the shared copy. Show it to your own devices only, and don't post a picture of it.</p>
-        </div>
-      </div>
-      <div id="g-sync-off">
-        <div id="g-steps">
-          <p class="note">Coins, pets and sums are then shared through a private place on GitHub that only your key opens. Is it on already on another device? There, choose "Add another device".</p>
-          <ol>
-            <li><a id="g-page" target="_blank" rel="noopener">Open GitHub's page for a key</a>. Most of it is filled in.</li>
-            <li>Under "Repository access" choose "Only select repositories" and pick <b>puddle-pets-data</b>.</li>
-            <li>Tap "Generate token" and copy the key.</li>
-            <li>Paste it here:</li>
-          </ol>
-        </div>
-        <div id="g-invited" hidden><p id="g-invited-say"></p><button type="button" id="g-copy-key">Copy the key</button></div>
-        <div class="join"><input id="g-key" type="password" autocomplete="off" spellcheck="false" aria-label="Key" placeholder="github_pat_…"><button type="button" id="g-connect">Connect</button></div>
-        <div id="g-ask" role="alert" hidden><p id="g-ask-say"></p><div class="pills"><button type="button" id="g-ask-keep">Keep the old pets and coins</button><button type="button" id="g-ask-new">Start all over on both</button></div></div>
-        <p id="g-sync-wrong" class="bad" role="alert"></p>
-      </div>
-    </section>
+        <button type="button" id="g-wake" hidden>Wake the pet up now</button>
+      </fieldset>
+    </div>
 
-    <section>
-      <h3>Good to know</h3>
-      <ul>
-        <li>Each friend that is tapped is counted aloud. The last number tells how many there are: that is the idea to talk about together.</li>
-        <li>A wrong answer costs nothing. They are counted once more, and then there is another try.</li>
-        <li>To keep it on the Home Screen like an app: in Safari choose Share, then Add to Home Screen. In Chrome open the menu, then Install or Add to Home screen.</li>
-        <li>Small fingers soon find the way out. An iPad or iPhone can be kept to one app with Guided Access (Settings, Accessibility), an Android phone with App pinning (Settings, Security).</li>
-      </ul>
-      <p class="note">No ads, no account. Nothing is sent anywhere, unless you switch on the same pet on two devices.</p>
-    </section>
+    <div class="part" id="g-part-voice" role="tabpanel" aria-labelledby="g-tab-voice">
+      <section class="switches">
+        <label><input type="checkbox" id="g-voice"><span>Voice</span></label>
+        <label><input type="checkbox" id="g-sounds"><span>Sounds</span></label>
+        <button type="button" id="g-hear">Test the sound</button>
+        <p id="g-heard" class="note" role="status"></p>
+      </section>
 
-    <footer><button type="button" id="g-reset">Start all over</button><button class="ok">Back to the game</button></footer>
+      <section id="g-mine">
+        <h3>Your own voice</h3>
+        <p class="note">Say "Well done!" with the child's name. Your voice is heard after some of the right answers, and always after the fifth. Up to four recordings of five seconds: everybody in the family can have one. They stay on this device.</p>
+        <div id="g-takes"></div>
+        <button type="button" id="g-record">Record</button>
+        <p id="g-mine-say" class="note" role="status"></p>
+      </section>
+    </div>
+
+    <div class="part" id="g-part-sync" role="tabpanel" aria-labelledby="g-tab-sync">
+      <section id="g-sync">
+        <h3>Same pet on two devices</h3>
+        <div id="g-sync-on" hidden>
+          <p id="g-sync-say" role="status"></p>
+          <div class="pills">
+            <button type="button" id="g-sync-now">Sync now</button>
+            <button type="button" id="g-sync-add">Add another device</button>
+            <button type="button" id="g-sync-stop">Stop on this device</button>
+          </div>
+          <div id="g-qr" hidden>
+            <p>On the other device, point the camera at this code and open the link.</p>
+            <div id="g-code"></div>
+            <button type="button" id="g-copy-link">Copy the key instead</button>
+            <p class="note">This code is the key to the shared copy. Show it to your own devices only, and don't post a picture of it.</p>
+          </div>
+        </div>
+        <div id="g-sync-off">
+          <div id="g-steps">
+            <p class="note">Coins, pets and sums are then shared through a private place on GitHub that only your key opens. Is it on already on another device? There, choose "Add another device".</p>
+            <ol>
+              <li><a id="g-page" target="_blank" rel="noopener">Open GitHub's page for a key</a>. Most of it is filled in.</li>
+              <li>Under "Repository access" choose "Only select repositories" and pick <b>puddle-pets-data</b>.</li>
+              <li>Tap "Generate token" and copy the key.</li>
+              <li>Paste it here:</li>
+            </ol>
+          </div>
+          <div id="g-invited" hidden><p id="g-invited-say"></p><button type="button" id="g-copy-key">Copy the key</button></div>
+          <div class="join"><input id="g-key" type="password" autocomplete="off" spellcheck="false" aria-label="Key" placeholder="github_pat_…"><button type="button" id="g-connect">Connect</button></div>
+          <div id="g-ask" role="alert" hidden><p id="g-ask-say"></p><div class="pills"><button type="button" id="g-ask-keep">Keep the old pets and coins</button><button type="button" id="g-ask-new">Start all over on both</button></div></div>
+          <p id="g-sync-wrong" class="bad" role="alert"></p>
+        </div>
+      </section>
+    </div>
+
+    <footer><button class="ok">Back to the game</button></footer>
   </form>
 </dialog>
 <noscript>Games for Leo needs JavaScript.</noscript>

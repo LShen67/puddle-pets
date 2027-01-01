@@ -133,7 +133,7 @@ export class Sum {
     put(this.goal, p.goal);
     this.goal.style.fontSize = `${p.goal.w / 10}px`;
     put(this.cards, p.cards);
-    this.cards.style.setProperty('--c', `${Math.min(210, p.upright ? Math.min(p.cards.h * 0.9, (p.W - 20) / 3.2) : Math.min(p.cards.w * 0.9, (p.cards.h - 12) / 3.28))}px`);
+    this.cards.style.setProperty('--c', `${Math.min(210, p.upright ? Math.min(p.cards.h * 0.86, (p.W - 20) / 3.2) : Math.min(p.cards.w * 0.9, (p.cards.h - 12) / 3.28))}px`);
     if (this.tree) {
       const c = p.crowds[0];
       put(this.tree, { x: c.x - 6, y: c.y - p.bar * 0.55, w: c.w + 12, h: c.h + p.bar * 0.55 });
