@@ -1,7 +1,7 @@
 // Puddle Pets: everything around the sums. Choosing a pet, its home, the bath, the shop, paying with coins, and bedtime.
 
 import { Scene, animate, bounce, burst, confetti, fly, make, onTap, popIn, still, wobble } from './stage.js';
-import { lasts, play, say, soon } from './audio.js';
+import { counted, play, say, soon } from './audio.js';
 import { animal } from './animals.js';
 import { bank, basket, coin, heart, ICON, picture, soap, splash } from './props.js';
 import { cover, GOAL, home as homePlace } from './scenes.js';
@@ -139,12 +139,12 @@ const SPOT = {
 const MUD = [[30, 30, 24], [64, 22, 20], [76, 42, 17], [20, 50, 16], [40, 72, 24], [66, 74, 20], [52, 54, 15]];   // on the pet: left, top, width in %
 
 export class Home extends Screen {
-  /** got: what was just bought; hello: say hello first */
-  constructor(host, app, { got = null, hello = false } = {}) {
+  /** got: what was just bought; grew: and it was the meal that makes the pet bigger; hello: say hello first */
+  constructor(host, app, { got = null, grew = false, hello = false } = {}) {
     const s = app.state;
     const night = asleep(s) || evening();
     super(host, `home.sky-${night ? 'night' : 'day'}${asleep(s) ? '.asleep' : ''}`, homePlace(night, s.set.name));
-    Object.assign(this, { app, s, pet: petOf(s), napping: asleep(s) });
+    Object.assign(this, { app, s, grew, pet: petOf(s), napping: asleep(s) });
     this.garden = make('div.garden');
     this.buddy = make('div.buddy');
     this.body = make('button.body', { 'aria-label': 'Your pet' });
@@ -154,12 +154,15 @@ export class Home extends Screen {
     onTap(this.body, () => this.stroke());
     this.field.append(this.garden, this.buddy, this.bank, app.lock());
     this.drawPet();
+    this.big(sizeOf(this.pet) - (grew ? 1 : 0));        // it grows when it has eaten, not before
     this.drawGarden(got);
     this.place();
     if (this.napping) this.night(hello); else this.day(got, hello);
   }
 
-  drawPet(pet = this.pet) { this.body.innerHTML = petPicture(pet, { cls: this.napping ? 'shut' : '' }); this.buddy.style.setProperty('--grown', [0.84, 0.92, 1, 1.08][sizeOf(pet)]); }
+  drawPet(pet = this.pet) { this.body.innerHTML = petPicture(pet, { cls: this.napping ? 'shut' : '' }); }
+
+  big(size) { this.buddy.style.setProperty('--grown', [0.84, 0.92, 1, 1.08][size]); }
 
   drawGarden(but) {
     this.garden.replaceChildren();
@@ -181,7 +184,10 @@ export class Home extends Screen {
     const short = Math.min(W, H);
     const w = up ? Math.min(W * 0.62, (H * 0.43) / 1.35) : Math.min(W * 0.34, (H * 0.61) / 1.35);
     const foot = H * (up ? 0.762 : 0.95);
-    Object.assign(this.buddy.style, { width: `${w}px`, height: `${w * 1.35}px`, left: `${W / 2 - w / 2}px`, top: `${foot - w * 1.35}px` });
+    // upright, the teddy, the ball and the drum stand nearer than the pet, so they are in front of it, and can be tapped
+    Object.assign(this.buddy.style, { width: `${w}px`, height: `${w * 1.35}px`, left: `${W / 2 - w / 2}px`, top: `${foot - w * 1.35}px`, zIndex: up ? 76 : 78 });
+    const heads = this.field.querySelector('.others');         // one below the other, but never under the bubble: then a second column
+    if (heads) heads.style.setProperty('--rows', Math.max(1, Math.floor((foot - w * 1.39 - heads.offsetTop + 6) / (heads.firstElementChild.offsetWidth + 6))));
     for (const b of this.garden.children) {
       const [x, y, size] = SPOT[up ? 'upright' : 'wide'][b.dataset.id];
       const s = size * short;
@@ -206,6 +212,7 @@ export class Home extends Screen {
         row.append(b);
       });
       this.field.append(row);
+      this.place();
     }
     scene.run(async () => {
       if (got) await this.arrives(got);
@@ -273,7 +280,7 @@ export class Home extends Screen {
       for (let i = 0; i < 3; i += 1) { play('munch'); bounce(body, 300); animate(food, [{ transform: `scale(${1 - i * 0.3})` }, { transform: `scale(${0.7 - i * 0.3}) translateY(-14%)` }], 300, { fill: 'forwards' }); await scene.wait(420); }
       food.remove();
       await scene.say(some('yum1', 'yum2'));
-      if (this.grew) { play('hooray'); this.buddy.style.setProperty('--grown', [0.84, 0.92, 1, 1.08][sizeOf(pet)]); burst(scene, this.buddy.getBoundingClientRect(), { kind: 'star', n: 14, size: 30, far: 190, up: 200, ms: 1100 }); await scene.say('bigger'); }
+      if (this.grew) { play('hooray'); this.big(sizeOf(pet)); burst(scene, this.buddy.getBoundingClientRect(), { kind: 'star', n: 14, size: 30, far: 190, up: 200, ms: 1100 }); await scene.say('bigger'); }
       a.classList.remove('glad');
     } else if (PART[id]) {
       play('twinkle'); burst(scene, this.buddy.getBoundingClientRect(), { kind: 'star', n: 10, size: 24, far: 160, up: 150, ms: 900 });
@@ -417,7 +424,8 @@ export class Shop extends Screen {
           const all = [...b.querySelectorAll('.price i')];
           all.forEach((c, k) => c.classList.toggle('missing', k >= s.coins));
           wobble(b);
-          await scene.say(`need${priceOf(id) - s.coins}`);
+          const short = priceOf(id) - s.coins;
+          if (short < 10) await scene.say(`need${short}`);        // (ten: there is no such sentence; "Let's play" follows at once)
           if (this.turn === turn) { await scene.wait(300); if (this.turn === turn) { await scene.say('letsplay'); if (this.turn === turn) this.point(this.field.querySelector('.home')); } }
         });
       });
@@ -457,7 +465,7 @@ export class Pay extends Screen {
           const slot = slots.children[mine - 1];
           play('coin'); say(`n${mine}`);
           fly(c.firstElementChild, slot, { high: 0.2, ms: 380, turn: 360 }).then(() => { if (!scene.on) return; c.style.visibility = 'hidden'; slot.innerHTML = coin(); slot.classList.add('got'); play('clink'); bounce(slot); });
-          await scene.wait(Math.max(430, Math.min(760, lasts(`n${mine}`) * 0.86)));
+          await scene.wait(counted(mine));
           if (mine < price) return;
           paid = true;
           await scene.wait(260);
@@ -505,7 +513,7 @@ async function pour(screen, n, into, each) {
         play('coin'); say(`n${k}`);
         const mine = k;
         fly(c.firstElementChild, into(), { high: 0.3, ms: 460, turn: 360 }).then(() => { if (!scene.on) return; c.style.visibility = 'hidden'; play('clink'); each(mine); if (mine === n) done(); });
-        await scene.wait(Math.max(470, Math.min(780, lasts(`n${k}`) * 0.9)));
+        await scene.wait(counted(k));
       }).catch(() => {});
     };
     c.go = go;

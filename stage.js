@@ -28,6 +28,11 @@ export function onTap(el, fn) {
   el.addEventListener('click', (ev) => { if (ev.detail === 0 && ev.timeStamp - touched > 700 && !el.disabled) fn(ev); });      // from the keyboard
 }
 
+// Was the tablet put down? Then nobody calls out again and again, until it is touched once more.
+let used = Date.now();
+for (const e of ['pointerdown', 'keydown']) document.addEventListener(e, () => { used = Date.now(); }, { capture: true, passive: true });
+export const nobody = () => Date.now() - used > 60e3;
+
 export const GONE = Symbol('the scene is over');
 /** One scene. When another one begins, whatever this one still wanted to do just never happens. */
 export class Scene {
@@ -113,6 +118,7 @@ export function confetti(scene, n = 46) {
 }
 /** Mud on the screen itself. It slides down and is gone. */
 export function mudOnScreen(scene, n = 7) {
+  if (still()) return;
   const { width, height } = scene.el.getBoundingClientRect();
   for (let i = 0; i < n; i += 1) {
     const s = Math.min(width, height) * (0.16 + Math.random() * 0.2);

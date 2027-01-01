@@ -102,7 +102,7 @@ export function count(s, now = Date.now()) {
 }
 /** Five sums are done. puddle: was there mud? (A bath every other time is enough.) -> is it time for a nap? */
 export function roundDone(s, puddle, now = Date.now()) {
-  if (now - s.goAt > REST) s.go = 0;
+  if (now - s.goAt > REST || now < s.goAt) s.go = 0;         // (or the clock was wrong, and has been put right)
   s.rounds += 1;
   s.go += 1;
   s.goAt = now;

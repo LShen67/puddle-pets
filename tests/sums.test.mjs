@@ -73,6 +73,13 @@ test('two slips in a row make it easier, and nothing falls below the first stage
   assert.equal(l.stage, 0);
 });
 
+test('a number that was given away is no slip, and no success', () => {
+  let l = { stage: 2, run: 2, slips: 1, seen: { '2+2': { n: 1, ok: 0, due: true } } };
+  for (let i = 0; i < 9; i += 1) l = learn(l, { a: 2, b: i % 2 ? 2 : 1 }, null);
+  assert.deepEqual([l.stage, l.run, l.slips], [2, 2, 1]);
+  assert.deepEqual(l.seen, { '2+2': { n: 5, ok: 0, due: true }, '2+1': { n: 5, ok: 0, due: false } });
+});
+
 test('a sum that went wrong comes back soon', () => {
   const rnd = dice(21);
   let times = 0;

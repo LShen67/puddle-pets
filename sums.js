@@ -62,6 +62,8 @@ export function choicesFor(total, rnd = Math.random) {
 export function learn(learnt, { a, b }, first, upto = 'grow') {
   const seen = { ...learnt.seen };
   const had = seen[keyOf(a, b)] || { n: 0, ok: 0 };
+  // null: nobody answered until the number had been given away. That is no slip, but it doesn't show that it is known, either
+  if (first === null) { seen[keyOf(a, b)] = { n: had.n + 1, ok: had.ok, due: !!had.due }; return { stage: within(learnt.stage, upto), run: learnt.run || 0, slips: learnt.slips || 0, seen }; }
   seen[keyOf(a, b)] = { n: had.n + 1, ok: had.ok + (first ? 1 : 0), due: !first };
   let { stage } = learnt;
   // An old easy sum says little: only those of this stage's size count towards the next one.

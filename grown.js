@@ -17,7 +17,8 @@ export function lock(open) {
     if (ev.button) return;
     stop();
     b.classList.add('holding', 'told');
-    timer = setTimeout(() => { stop(); open(); }, HOLD);
+    // another finger may have left this screen meanwhile: then the lock is gone, and nobody tells it that its finger was lifted
+    timer = setTimeout(() => { stop(); if (b.isConnected) open(); }, HOLD);
   };
   b.addEventListener('pointerdown', (ev) => { if (ev.pointerId !== undefined && b.hasPointerCapture && b.hasPointerCapture(ev.pointerId)) b.releasePointerCapture(ev.pointerId); start(ev); });
   for (const e of ['pointerup', 'pointerleave', 'pointercancel']) b.addEventListener(e, stop);
@@ -29,9 +30,12 @@ export function lock(open) {
 /** How well a sum is known: 0 not met, 1 hard, 2 getting there, 3 knows it */
 export const level = (x) => (!x ? 0 : x.due ? 1 : x.ok >= 2 && x.ok / x.n >= 0.6 ? 3 : 2);
 
+let sure = 0;                            // when "Really?" was asked. (Out here, as the buttons below are told only once what to do)
+let before = null;                       // how far the child was: a grown-up who tries all the choices changes nothing by it
 export function grownUps(app) {
   const d = $('grown');
   const { state } = app;
+  const remember = () => { const { sums, stage, run, slips } = app.state; if (!before || before.sums !== sums) before = { sums, stage, run, slips }; };
   const draw = () => {
     const s = app.state;
     $('g-name').value = s.set.name;
@@ -57,16 +61,16 @@ export function grownUps(app) {
     $('g-days').innerHTML = days.map(([name, n]) => `<span><b>${n || ''}</b><i style="height:${Math.round((n / most) * 54)}px"></i>${name}</span>`).join('');
     $('g-days').setAttribute('aria-label', `Sums in the last seven days: ${days.map(([name, n]) => `${name} ${n}`).join(', ')}`);
     $('g-reset').textContent = 'Start all over';
-    sure = false;
+    sure = 0;
   };
-  let sure = false;
+  remember();
   if (!d.dataset.ready) {
     d.dataset.ready = '1';
     $('g-name').addEventListener('input', () => { app.state.set.name = $('g-name').value.trim(); app.save(); });
     d.addEventListener('change', (ev) => {
       if (ev.target.id === 'g-name') return;             // kept while typing. And Safari loses the next tap when the page is drawn anew under the finger
       const s = app.state;
-      if (ev.target.name === 'g-upto') { s.set.upto = ev.target.value === 'grow' ? 'grow' : +ev.target.value; const was = s.stage; s.stage = within(s.stage, s.set.upto); if (was !== s.stage) { s.run = 0; s.slips = 0; app.forget(); } }
+      if (ev.target.name === 'g-upto') { s.set.upto = ev.target.value === 'grow' ? 'grow' : +ev.target.value; const was = s.stage; s.stage = within(before.stage, s.set.upto); const same = s.stage === before.stage; s.run = same ? before.run : 0; s.slips = same ? before.slips : 0; if (was !== s.stage) app.forget(); }
       if (ev.target.name === 'g-nap') s.set.nap = +ev.target.value;
       if (ev.target.id === 'g-voice') s.set.voice = ev.target.checked;
       if (ev.target.id === 'g-sounds') s.set.sounds = ev.target.checked;
@@ -76,9 +80,11 @@ export function grownUps(app) {
     });
     $('g-wake').addEventListener('click', () => { wakeUp(app.state); app.save(); draw(); });
     $('g-reset').addEventListener('click', () => {
-      if (!sure) { sure = true; $('g-reset').textContent = 'Really? All coins and pets go. Tap again'; return; }
+      if (!sure) { sure = Date.now(); $('g-reset').textContent = 'Really? All coins and pets go. Tap again'; return; }
+      if (Date.now() - sure < 1000) return;            // a double tap is not an answer: nobody has read the question yet
       const { set } = app.state;
-      app.reset({ ...fresh(), set });
+      app.reset({ ...fresh(), set, stage: within(0, set.upto) });
+      before = null; remember();
       draw();
     });
     d.addEventListener('click', (ev) => { if (ev.target === d) d.close(); });

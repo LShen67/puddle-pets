@@ -1,8 +1,8 @@
 // Puddle Pets: one sum. A group of friends, then some more, and the question how many there are now. The child does the
 // adding with a finger: each friend that is tapped goes in, and is counted aloud.
 
-import { Scene, animate, bounce, burst, fly, make, mudOnScreen, onTap, popIn, still, wobble } from './stage.js';
-import { lasts, play, say, soon } from './audio.js';
+import { Scene, animate, bounce, burst, fly, make, mudOnScreen, nobody, onTap, popIn, still, wobble } from './stage.js';
+import { counted, lasts, play, say, soon } from './audio.js';
 import { animal, ANIMALS } from './animals.js';
 import { apple, coin, ICON, star } from './props.js';
 import { canopy, flame, GOAL, PLACE, trunk } from './scenes.js';
@@ -75,7 +75,7 @@ export function plan(theme, W, H) {
 
 export class Sum {
   /**
-   * sum: { a, b, total, choices }, stage: one of STAGES. told: is called with (right at the first try?) when it is solved.
+   * sum: { a, b, total, choices }, stage: one of STAGES.
    * pal: the pet that comes along, as a picture of its head. done: how many of the five coins there are already.
    */
   constructor(host, { theme, sum, stage, pal, kind, done, first, home }) {
@@ -208,7 +208,7 @@ export class Sum {
         if (inside === n) done();
       });
       // the next number only when this one has been said
-      await scene.wait(quick ? 110 : Math.max(430, Math.min(760, lasts(`n${k}`) * 0.86)));
+      await scene.wait(quick ? 110 : counted(k));
     };
     this.items = Array.from({ length: n }, (_, i) => {
       const el = make('button.thing', { 'aria-label': this.t.word, 'data-i': i }, this.t.thing(group, i, this.kinds));
@@ -239,7 +239,7 @@ export class Sum {
       for (let help = 0; waiting.size;) {
         await scene.wait(600);
         const quiet = Date.now() - last;
-        if (waiting.size && quiet > (this.first && !group && !help ? 3200 : 6500)) { last = Date.now(); help += 1; this.point([...waiting][0]); say(this.t.hint); }
+        if (waiting.size && !nobody() && quiet > (this.first && !group && !help ? 3200 : 6500)) { last = Date.now(); help += 1; this.point([...waiting][0]); say(this.t.hint); }
       }
       this.point(null);
     });
@@ -267,7 +267,7 @@ export class Sum {
 
   /** During the question: each one that is tapped is counted again. */
   recount(el) {
-    if (!this.asking || this.busy) { if (!this.busy && this.again) { bounce(el.firstElementChild); play('tap'); } return; }
+    if (!this.asking || this.busy || this.counting) { if (!this.busy && !this.counting && this.again) { bounce(el.firstElementChild); play('tap'); } return; }
     let k = this.seats.filter((x) => x.classList.contains('told')).length + 1;
     if (!this.help.numbers && k > this.seats.length) { for (const x of this.seats) x.classList.remove('told'); k = 1; }      // all are counted: once more from the start
     if (el.classList.contains('told')) { bounce(el.firstElementChild); play('tap'); return; }
@@ -279,24 +279,27 @@ export class Sum {
     this.touched = Date.now();
   }
 
-  /** The app counts them aloud, one after the other. */
-  async countAll() {
+  /** The app counts them aloud, one after the other; only as long as it is wanted. */
+  async countAll(wanted = () => true) {
     for (const s of this.seats) s.classList.remove('told');
     for (const [i, s] of this.seats.entries()) {
+      if (!wanted()) return;
       s.querySelector('.tag').textContent = i + 1;
       s.classList.add('told');
       bounce(s.firstElementChild);
       play('count', i + 1);
       say(`n${i + 1}`);
-      await this.scene.wait(Math.max(450, lasts(`n${i + 1}`) * 0.84));
+      await this.scene.wait(counted(i + 1));
     }
   }
 
   async ask() {
     const { scene, sum } = this;
     const { total, choices } = sum;
-    if (!this.help.numbers) { for (const s of this.seats) s.classList.remove('told'); if (this.sign) this.sign.textContent = '?'; }
+    if (!this.help.numbers) for (const s of this.seats) s.classList.remove('told');
+    if (this.sign) this.sign.textContent = '?';       // it counted along, and would tell the answer now
     let misses = 0;
+    let told = false;                      // was the number given away before the child had tried?
     let solved;
     const right = new Promise((ok) => { solved = ok; });
     const cards = choices.map((n, i) => {
@@ -317,7 +320,7 @@ export class Sum {
         play('right');
         el.classList.add('yes');
         for (const c of cards) if (c !== el) c.classList.add('no');
-        solved(misses === 0);
+        solved(misses ? false : told ? null : true);
         return;
       }
       misses += 1;
@@ -343,10 +346,20 @@ export class Sum {
     scene.run(async () => {
       for (let help = 0; this.asking;) {
         await scene.wait(700);
-        if (!this.asking || this.busy || Date.now() - this.touched < 8500) continue;
+        if (!this.asking || this.busy || nobody() || Date.now() - this.touched < 8500) continue;
         help += 1;
         this.touched = Date.now();
-        if (help === 2) { this.busy = true; await scene.say('together'); await this.countAll(); this.busy = false; this.again = () => say(`find${total}`); }
+        if (help === 2) {
+          // the cards can be tapped meanwhile: who knows it now is not made to wait
+          const free = () => this.asking && !this.busy;
+          this.counting = true;
+          await scene.say('together');
+          if (free()) await this.countAll(free);
+          this.counting = false;
+          if (!free()) continue;
+          told = !misses;
+          this.again = () => say(`find${total}`);
+        }
         this.again();
         for (const c of cards) if (!c.classList.contains('no')) wobble(c);
         this.touched = Date.now() + 1500;
@@ -357,7 +370,7 @@ export class Sum {
     return first;
   }
 
-  /** The whole sum, from the first friend to the coin. -> was it right at the first try? */
+  /** The whole sum, from the first friend to the coin. -> was it right at the first try? null: yes, but it had been told */
   async run() {
     const { scene, sum: { a, b, total }, t } = this;
     soon(t.intro(a), t.more(b), `q.${this.theme}`, `f${a}_${b}`, ...Array.from({ length: total }, (_, i) => `n${i + 1}`));
@@ -440,7 +453,7 @@ export class Sum {
     this.field.insertBefore(eater, this.goal);
     play('boing');
     await scene.wait(animate(eater, [{ transform: 'translateY(90%) scale(.8)' }, { transform: 'translateY(-6%)', offset: 0.7 }, { transform: 'none' }], 460, { ease: 'out' }));
-    say('win.apples');
+    const yummy = say('win.apples');
     eater.firstElementChild.classList.add('glad');
     const step = Math.max(150, Math.min(330, 2100 / this.seats.length));
     for (const seat of this.seats) {
@@ -453,7 +466,7 @@ export class Sum {
     }
     await scene.wait(500);
     eater.firstElementChild.classList.remove('glad');
-    if (Math.random() < 0.6) { play('burp'); wobble(eater); await scene.wait(480); await scene.say('win.pardon'); }
+    if (Math.random() < 0.6) { await scene.wait(yummy); play('burp'); wobble(eater); await scene.wait(480); await scene.say('win.pardon'); }
     await scene.wait(250);
   }
 

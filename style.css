@@ -118,8 +118,8 @@ i { font-style: normal; }
 .bus .seat > span { width: 100%; }
 .bus .seat .animal { width: 118%; margin: 0 -9% -6%; }
 .bus .tag { bottom: 4%; font-size: .4em; }
-.sign { position: absolute; left: 50%; top: -6.4%; width: 2.2em; height: .92em; margin-left: -1.1em; display: grid; place-items: center; color: #FFD23F; font-weight: 800; line-height: 1; }
-.sign { font-size: .9em; }
+.sign { position: absolute; left: 50%; top: -2.6%; width: 2.2em; height: .92em; margin-left: -1.1em; transform: translateY(-50%); display: grid; place-items: center; color: #FFD23F; font-weight: 800; line-height: 1; }
+.sign { font-size: .62em; }            /* the part of the sign that is seen over the roof is no higher */
 /* on a phone held sideways the friends wait beside the bus: the pavement reaches down to them, for nobody waits on the road */
 .kerb { display: none; }
 .narrow .kerb { display: block; position: absolute; left: -60px; width: calc(var(--kerb) + 60px); top: 44%; bottom: -40px; background: #F0E2C8; border-right: 9px solid #CBB894; }
@@ -212,7 +212,7 @@ i { font-style: normal; }
 .extra svg { width: 100%; height: 100%; overflow: visible; }
 .extra.kite svg { animation: float 3s ease-in-out infinite alternate; }
 .extra .spin { animation: turn 7s linear infinite; }
-.bankbox { position: absolute; top: 8px; left: 10px; z-index: 30; display: flex; align-items: center; gap: 8px; padding: 6px 18px 6px 8px; border-radius: 99px; background: rgba(255, 247, 230, .92); box-shadow: var(--lift); font-size: clamp(28px, 6.6vmin, 46px); line-height: 1; font-weight: 800; }
+.bankbox { position: absolute; top: 8px; left: 10px; z-index: 35; display: flex; align-items: center; gap: 8px; padding: 6px 18px 6px 8px; border-radius: 99px; background: rgba(255, 247, 230, .92); box-shadow: var(--lift); font-size: clamp(28px, 6.6vmin, 46px); line-height: 1; font-weight: 800; }
 .bankbox svg { width: clamp(48px, 12vmin, 82px); height: auto; }
 .doors { position: absolute; z-index: 90; left: 0; right: 0; bottom: 3.2%; display: flex; align-items: center; justify-content: center; gap: 6vmin; }
 .doors .round { --r: clamp(84px, 24vmin, 158px); }
@@ -223,7 +223,7 @@ i { font-style: normal; }
 .others > .head { width: clamp(44px, 11vmin, 76px); aspect-ratio: 1; border-radius: 50%; background: rgba(255, 233, 196, .9); box-shadow: inset 0 0 0 3px #fff, var(--lift); overflow: hidden; }
 .others .on { box-shadow: inset 0 0 0 4px var(--yellow), var(--lift); }
 .scene:not(.upright) .others { transform: translateX(-50%); }
-.upright .others { top: auto; left: auto; right: 10px; top: 66px; transform: none; flex-direction: column; }
+.upright .others { left: auto; right: 10px; top: 66px; transform: none; display: grid; grid-auto-flow: column; grid-template-rows: repeat(var(--rows, 6), auto); direction: rtl; }
 .wish { position: absolute; left: 76%; top: -2%; width: 50%; aspect-ratio: 1 / 1.06; border-radius: 46%; background: #fff; box-shadow: var(--lift); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4%; z-index: 5; animation: float 1.8s ease-in-out infinite alternate; }
 .wish::before, .wish::after { content: ""; position: absolute; border-radius: 50%; background: #fff; }
 .wish::before { width: 17%; height: 16%; left: 2%; bottom: -3%; }
@@ -291,21 +291,23 @@ i { font-style: normal; }
 .ware.big { flex: 0 1 30vh; min-height: 84px; aspect-ratio: 1; border-radius: 50%; margin-top: -58px; }
 .ware.big .pic { flex: 0 1 74%; width: 74%; }
 .ware.sold { background: #FFF6CF; box-shadow: inset 0 0 0 6px var(--yellow); }
-.pay .slots, .party .slots { display: grid; grid-template-columns: repeat(5, clamp(40px, 11.5vmin, 84px)); gap: 1.6vmin; justify-content: center; padding: 1.6vmin 2.4vmin; border-radius: 30px; background: rgba(255, 255, 255, .72); flex: none; }
+.pay, .party { --s: clamp(40px, 11.5vmin, 84px); }            /* a place for a coin */
+.pay .slots, .party .slots { display: grid; grid-template-columns: repeat(5, var(--s)); gap: 1.6vmin; justify-content: center; padding: 1.6vmin 2.4vmin; border-radius: 30px; background: rgba(255, 255, 255, .72); flex: none; }
 .pay .slots i, .party .slots i { width: 100%; }
-.slots.n1 { grid-template-columns: clamp(40px, 11.5vmin, 84px); }
-.slots.n2 { grid-template-columns: repeat(2, clamp(40px, 11.5vmin, 84px)) !important; }
-.slots.n3 { grid-template-columns: repeat(3, clamp(40px, 11.5vmin, 84px)) !important; }
-.slots.n4 { grid-template-columns: repeat(4, clamp(40px, 11.5vmin, 84px)) !important; }
-.slots.n1 { grid-template-columns: clamp(40px, 11.5vmin, 84px) !important; }
+.slots.n1 { grid-template-columns: var(--s) !important; }
+.slots.n2 { grid-template-columns: repeat(2, var(--s)) !important; }
+.slots.n3 { grid-template-columns: repeat(3, var(--s)) !important; }
+.slots.n4 { grid-template-columns: repeat(4, var(--s)) !important; }
 .purse { --w: min(17.6vw, calc(42vh / var(--rows, 1)), 118px); display: grid; grid-template-columns: repeat(5, var(--w)); gap: 1.2vmin; margin: auto; padding: 2vmin; border-radius: 34px; background: #F595A9; box-shadow: inset 0 0 0 5px rgba(255, 255, 255, .4), 0 7px 0 #D9687F; }
 .coinb svg { width: 100%; height: auto; pointer-events: none; }
 .coinb.going { pointer-events: none; }
+.scene:not(.upright).pay { --s: clamp(36px, min(11.5vmin, 6.6vw), 84px); }
 .scene:not(.upright).pay .field { display: grid; grid-template: auto auto 1fr / 1fr 1.25fr; align-items: center; justify-items: center; }
 .scene:not(.upright).pay .top { grid-area: 1 / 1; justify-self: start; }
 .scene:not(.upright).pay .ware.big { grid-area: 2 / 1; width: min(30vw, 42vh); margin: 0; }
 .scene:not(.upright).pay .slots { grid-area: 3 / 1; align-self: start; }
-.scene:not(.upright).pay .purse { grid-area: 1 / 2 / 4 / 3; --w: min(9.4vw, 17vh, 118px); }
+/* what the places for the coins leave free: on an iPad held sideways that is less than it seems */
+.scene:not(.upright).pay .purse { grid-area: 1 / 2 / 4 / 3; --w: min(9.4vw, 17vh, 118px, max(40px, (100vw - 5 * var(--s) - 24vmin) / 5)); }
 
 /* ---- five sums! ---- */
 .party .field { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 2.5vh; padding-bottom: 4vh; }
@@ -325,7 +327,8 @@ i { font-style: normal; }
 .scene:not(.upright).party .pour { width: 100%; }
 
 /* ---- for grown-ups ---- */
-dialog { width: min(620px, calc(100vw - 20px)); max-width: none; max-height: calc(100dvh - 20px); padding: 0; border: 0; border-radius: 24px; background: var(--paper); color: var(--ink); font-weight: 500; font-size: 16px; overflow-y: auto; overscroll-behavior: contain; -webkit-user-select: text; user-select: text; touch-action: pan-y; }
+/* clear of the camera and the clock, like the game: as an app on the Home Screen the page reaches up under them */
+dialog { --top: env(safe-area-inset-top, 0px); --right: env(safe-area-inset-right, 0px); --bottom: env(safe-area-inset-bottom, 0px); --left: env(safe-area-inset-left, 0px); inset: var(--top) var(--right) var(--bottom) var(--left); margin: auto; width: min(620px, calc(100vw - 20px - var(--left) - var(--right))); max-width: none; max-height: calc(100dvh - 20px - var(--top) - var(--bottom)); padding: 0; border: 0; border-radius: 24px; background: var(--paper); color: var(--ink); font-weight: 500; font-size: 16px; overflow-y: auto; overscroll-behavior: contain; -webkit-user-select: text; user-select: text; touch-action: pan-y; }
 dialog::backdrop { background: rgba(43, 35, 80, .6); }
 dialog form { display: grid; gap: 20px; padding: 20px; }
 dialog header { display: flex; justify-content: space-between; align-items: center; }

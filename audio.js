@@ -30,7 +30,9 @@ const ready = () => ctx && ctx.state === 'running' && !document.hidden;
 let index = null;                        // id -> [from, length, milliseconds], where a sentence lies in voice.bin
 let words = null;                        // id -> { t: text }, for devices where the recordings can't be used
 let bytes = null;
-let loading = null;                      // kept when the recordings are here, or when there is no hope
+let loading = null;                      // kept when the recordings are here
+const PATIENCE = 1800;
+let patience = null;                     // ... and how long the sentences wait for them: once, at the beginning
 const made = new Map();                  // id -> AudioBuffer
 let talking = null;                      // { source, gain, done }
 
@@ -44,7 +46,7 @@ async function fetchAll() {
       if (!bytes) bytes = await (await get('voice.bin')).arrayBuffer();
       return;
     } catch (err) {
-      if (i >= 5) return;                // the device's own voice, then
+      if (i >= 5) { loading = null; return; }      // the device's own voice, then; the next sentence tries once more
       await new Promise((ok) => { setTimeout(ok, 1000 * 2 ** i); });
     }
   }
@@ -59,13 +61,18 @@ async function buffer(id) {
   if (made.size > 120) made.delete(made.keys().next().value);
   return sound;
 }
+/** Some devices need up to a second to wake the sound: the first sentence waits for it, or it would never be heard. */
+async function awake() { for (let i = 0; i < 15 && !ready() && !document.hidden; i += 1) await new Promise((ok) => { setTimeout(ok, 100); }); }
 /** Makes sentences ready that will be needed in a moment. */
 export const soon = (...ids) => { for (const id of ids) buffer(id).catch(() => {}); };
 export const lasts = (id) => (index && index[id] ? index[id][2] : words && words[id] ? 500 + words[id].t.length * 62 : 900);
 
+/** So long one counted thing takes: until the whole word has been heard. "Six" without its end is no number. */
+export const counted = (n) => Math.max(450, lasts(`n${n}`));
+
 /** Stops whoever is talking, softly. */
 export function hush() {
-  if ('speechSynthesis' in window && window.speechSynthesis.speaking) window.speechSynthesis.cancel();
+  if ('speechSynthesis' in window && (window.speechSynthesis.speaking || window.speechSynthesis.pending)) window.speechSynthesis.cancel();
   if (!talking) return;
   const t = talking;
   talking = null;
@@ -78,13 +85,18 @@ export function say(id) {
   hush();
   if (window.petsHeard) window.petsHeard.push(id);               // for the tests
   return new Promise((done) => {
-    const me = { done, timer: setTimeout(() => { if (talking === me) talking = null; done(true); }, (lasts(id) + 40) / (window.petsHurry || 1)) };
+    const me = { done };
+    const begin = (wait = 0) => { clearTimeout(me.timer); me.timer = setTimeout(() => { if (talking === me) talking = null; done(true); }, (wait + lasts(id) + 40) / (window.petsHurry || 1)); };
+    begin(wanted.voice && !(index && bytes) ? PATIENCE : 0);          // it may have to wait for its recording
     talking = me;
     if (!wanted.voice) return;
     // right after the first visit the recordings may still be on their way: a moment's patience, then the device's own voice
-    const here = index && bytes ? Promise.resolve() : Promise.race([load(), new Promise((ok) => { setTimeout(ok, 1800); })]);
-    here.then(() => buffer(id)).then((sound) => {
+    patience = patience || new Promise((ok) => { setTimeout(ok, PATIENCE); });
+    const here = index && bytes ? Promise.resolve() : Promise.race([load(), patience]);
+    here.then(() => buffer(id)).then(async (sound) => {
+      if (!ready()) await awake();
       if (talking !== me || !ready()) return;
+      begin();                           // it ends later when it starts later: nobody talks into it
       if (!sound) { ownVoice(id); return; }
       const source = ctx.createBufferSource();
       const gain = ctx.createGain();

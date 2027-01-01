@@ -62,6 +62,8 @@ test('after three rounds there is a nap of half an hour, and a pause starts the 
   assert.equal(roundDone(s, false, t + 7 * 60e3), false);
   assert.equal(roundDone(s, false, t + 50 * 60e3), false, 'it was a new go');
   assert.equal(s.go, 1);
+  assert.equal(roundDone(s, false, t - 9e9), false);
+  assert.equal(s.go, 1, 'the clock was wrong, and was put right: a new go as well');
   s.set.nap = 0;
   for (let i = 0; i < 9; i += 1) assert.equal(roundDone(s, false, t + 51 * 60e3), false);
 });

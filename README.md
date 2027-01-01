@@ -26,7 +26,7 @@ Five sums are a round. The four places (puddle, apple tree, bus, rocket) all hol
 | 6 | 10 | The numbers go |
 | 7 | 10 | One tap moves the whole group, and the cards have no dots |
 
-Two to four right answers in a row, each at the first try, lead to the next stage. Two slips in a row lead back. A sum that went wrong comes back soon. Grown-ups can also choose "up to 5 only" or "up to 10 at once".
+Two to four right answers in a row, each at the first try, lead to the next stage; small sums from earlier stages don't count, so it can take ten and more. Two slips in a row lead back. A sum that went wrong comes back soon. When nobody answers, the friends are counted aloud and the number is named: that is neither a right answer nor a slip. Grown-ups can also choose "up to 5 only" or "up to 10 at once".
 
 ### Why like this
 
@@ -71,6 +71,6 @@ Plain JavaScript modules, no build step.
 | `app.js` | What comes after what |
 | `sw.js`, `tools/stamp.mjs` | A copy for use without the internet. After changing any file run `node tools/stamp.mjs` |
 
-`node --test` runs the tests of the rules. `node tests/browser.cjs` plays the whole game in a real browser (needs Playwright), in eleven screen sizes, and lets a pretend toddler tap about with several fingers.
+`node --test` runs the tests of the rules. `node tests/browser.cjs` plays the whole game in a real browser (needs Playwright), in thirteen screen sizes, and lets a pretend toddler tap about with several fingers.
 
 Typeface: Playpen Sans, under the SIL Open Font License (see `fonts/`).

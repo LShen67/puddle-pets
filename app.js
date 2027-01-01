@@ -9,14 +9,15 @@ import { learn, nextSum } from './sums.js';
 
 const SAVED = 'puddle-pets';
 const host = document.getElementById('host');
+let kept = readSaved();                  // what lies in the storage, as far as this page knows
 
 const app = {
-  state: read(readSaved()),
+  state: read(kept),
   shelf: 'food',
   now: null,                             // the screen that is up
   going: null,                           // the round of five sums that has begun: { themes, k, coins, sum }
 
-  save() { try { localStorage.setItem(SAVED, JSON.stringify(app.state)); } catch (err) { /* then only for today */ } },
+  save() { const text = JSON.stringify(app.state); try { localStorage.setItem(SAVED, text); kept = text; } catch (err) { /* then only for today */ } },
   heard() { settings(app.state.set); },
   lock: () => lock(() => grownUps(app)),
 
@@ -33,7 +34,7 @@ const app = {
   /** hello: false, true, or 'morning' after a nap */
   home(hello = false, { got = null, grew = false } = {}) {
     if (!petOf(app.state)) { if (app.state.chosen) app.round(); else app.show(() => new Who(host, app)); return; }
-    app.show(() => { const h = new Home(host, app, { got, hello }); h.grew = grew; return h; });
+    app.show(() => new Home(host, app, { got, grew, hello }));
   },
 
   shop(shelf = app.shelf) { if (asleep(app.state)) { app.home(); return; } app.show(() => new Shop(host, app, shelf)); },
@@ -100,8 +101,19 @@ function readSaved() { try { return localStorage.getItem(SAVED); } catch (err) {
 
 // ---- sound: browsers let a page sound only after a tap, and phones put it to sleep again after a call ----
 for (const e of ['pointerup', 'touchend', 'click', 'keydown']) document.addEventListener(e, wake, { capture: true, passive: true });
-document.addEventListener('visibilitychange', () => { if (document.hidden) { sleep(); app.save(); } else wake(); });
-window.addEventListener('pagehide', () => app.save());
+document.addEventListener('visibilitychange', () => { if (document.hidden) sleep(); else { wake(); catchUp(); } });
+
+// ---- the same game open twice: what was won in the other tab counts here as well, and this one begins with the cover.
+// Every change is kept at once, and nothing when a page is left: an old tab would put its old coins and pets over the new. ----
+function catchUp() {
+  const text = readSaved();
+  if (text === kept || text === null) return;
+  kept = text;
+  app.state = read(text);
+  app.going = null;
+  if (app.now) app.title();
+}
+for (const e of ['storage', 'pageshow']) window.addEventListener(e, catchUp);
 
 // ---- small hands: no zooming, no menus, no selecting, no dragging ----
 for (const e of ['gesturestart', 'contextmenu', 'dragstart', 'selectstart']) document.addEventListener(e, (ev) => { if (!ev.target.closest || !ev.target.closest('dialog, input')) ev.preventDefault(); });
@@ -114,7 +126,8 @@ window.addEventListener('popstate', () => {
   history.pushState({ in: 1 }, '');
   if (petOf(app.state)) app.home(false); else app.title();
 });
-document.addEventListener('pointerup', () => { if (!history.state || !history.state.in) history.pushState({ in: 1 }, ''); }, { once: true, capture: true });
+// (Not only after the first tap: on the Home Screen there is nothing to go back to, so the game stays, and needs this again.)
+document.addEventListener('pointerup', () => { if (!history.state || !history.state.in) history.pushState({ in: 1 }, ''); }, { capture: true });
 
 // ---- the screen stays on while somebody plays ----
 let awake = null;
@@ -141,7 +154,8 @@ if ('serviceWorker' in navigator && /(^|\.)(github\.io|localhost)$/.test(locatio
     if (document.readyState === 'complete') soon();
     else window.addEventListener('load', soon, { once: true });
   });
-  navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(async (reg) => {
+  // Only when the voice is here: both load the same two megabytes, and on a slow line the child would wait twice as long.
+  Promise.race([load(), new Promise((ok) => { setTimeout(ok, 60e3); })]).then(() => navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' })).then(async (reg) => {
     await Promise.all([loaded, document.fonts.ready]);
     const swap = () => { if (reg.waiting) reg.waiting.postMessage('take-over'); };
     const watch = (worker) => worker && worker.addEventListener('statechange', swap);
