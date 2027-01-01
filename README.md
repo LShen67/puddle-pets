@@ -11,7 +11,7 @@ It is a web page. It works in Chrome and Safari, can be added to the Home Screen
 1. Some friends are there. The child taps them, and each one that goes in is counted aloud: "One. Two. Three."
 2. "Here come two more!" They go in as well: "Four. Five."
 3. "How many friends are in the puddle?" There are three numbers to choose from.
-4. Right: "Three and two makes five!", a little show, and a coin.
+4. Right: "Three and two makes five!", a tune to dance to, a little show, and a coin.
 5. Not right: nothing is lost. "That's four. Let's count them together." And then there is another try. The coin comes in any case.
 
 Five sums are a round. The four places (puddle, apple tree, bus, rocket) all hold ten, five and five, like the dots on the number cards.

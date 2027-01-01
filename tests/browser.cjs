@@ -140,6 +140,13 @@ const check = (name, ok, more) => {
       check('each sentence sounds, in its full length', got.every(([, a, b]) => a && Math.abs(a - b) < 120), JSON.stringify(got));
     }, { hurry: 1 }),
 
+    'well done': () => run('well done', PHONE, HOME(), async (page) => {
+      await page.evaluate(() => { window.notes = []; const start = OscillatorNode.prototype.start; OscillatorNode.prototype.start = function (...x) { window.notes.push([Math.round(this.frequency.value), window.petsHeard[window.petsHeard.length - 1]]); return start.apply(this, x); }; });
+      const tune = async (k) => { await page.evaluate((i) => { const a = window.pets.app; window.notes.length = 0; a.going = { themes: Array(5).fill('puddle'), k: i, coins: 0, sum: { a: 2, b: 1, total: 3, choices: [2, 3, 4] } }; a.sum(); }, k); await everybodyIn(page); await page.waitForFunction(() => window.pets.app.now.asking); await page.evaluate(() => { window.notes.length = 0; }); await press(page, '.card[data-n="3"]'); await page.waitForFunction(() => document.querySelector('.coinfly'), null, { timeout: 15000 }); return page.evaluate(() => window.notes.filter(([, id]) => id === 'f2_1').length); };
+      await enter(page); const first = await tune(0); const last = await tune(4); check('a tune for the right answer, after the sentence has begun, and a longer one for the fifth', first > 20 && last > first, `${first} ${last} notes`);
+      await page.evaluate(() => { window.pets.app.state.set.sounds = false; window.pets.app.heard(); }); check('none when the sounds are off, and the game goes on', await tune(1) === 0);
+    }),
+
     'wrong answers': () => run('wrong answers', PHONE, HOME({ stage: 2 }), async (page) => {
       await enter(page);
       await page.evaluate(() => window.pets.app.round());

@@ -148,7 +148,34 @@ function noise(at, long, { from = 1200, to = from, loud = 0.3, q = 0.8, kind = '
   s.stop(at + long + 0.02);
 }
 const wood = (n, at, loud = 0.24) => { tone(note(n + 12), at, 0.34, { loud }); tone(note(n + 12) * 3.9, at, 0.07, { loud: loud * 0.35 }); };
+// Well done! A short tune for each of the five sums, the last one the grandest. Steps above middle C, null is a rest.
+const BEAT = 0.13;
+const TUNES = [
+  [0, 4, 7, 12, null, 7, 12],
+  [7, 7, 9, 11, 12, null, 16],
+  [12, 7, 9, 7, 4, 7, 12],
+  [4, 5, 7, null, 7, 9, 11],
+  [0, 4, 7, 12, 7, 12, 16, null, 14, 16, 17, 14],
+];
+/** How long such a tune is, in milliseconds. */
+export const cheerLasts = (i) => (TUNES[i % 5].length * BEAT + 0.95) * 1000;
+const clap = (at, loud = 0.16) => { noise(at, 0.05, { from: 1500, loud, q: 0.9 }); noise(at + 0.018, 0.09, { from: 1900, loud: loud * 0.8, q: 0.7 }); };
+function cheer(t, i) {
+  const tune = TUNES[i % 5];
+  const horn = (n, at, long, loud) => { tone(note(n), at, long, { type: 'triangle', loud, soft: 0.015 }); tone(note(n + 12), at, long * 0.8, { loud: loud * 0.4, soft: 0.01 }); };
+  tune.forEach((n, k) => {
+    if (n !== null) horn(n, t + k * BEAT, BEAT * 1.7, 0.15);
+    if (k % 4 === 0) tone(note(k % 8 ? -5 : -12), t + k * BEAT, 0.3, { type: 'triangle', loud: 0.16 });
+    if (k % 2) clap(t + k * BEAT);
+  });
+  const end = t + tune.length * BEAT;
+  [0, 4, 7, 12].forEach((n) => horn(n, end, 0.9, 0.085));                // all together
+  tone(note(-12), end, 0.7, { type: 'triangle', loud: 0.16 });
+  [0, 2, 3].forEach((k) => clap(end + k * BEAT));
+  [16, 19, 24].forEach((n, k) => tone(note(n + 12), end + 0.1 + k * 0.07, 0.5, { loud: 0.045 }));
+}
 const FX = {
+  cheer,
   count: (t, n) => wood(SCALE[(n - 1) % 10], t),
   pop: (t) => tone(420, t, 0.09, { to: 900, loud: 0.16 }),
   tap: (t) => tone(620, t, 0.06, { to: 420, loud: 0.1, type: 'triangle' }),
@@ -173,8 +200,8 @@ const FX = {
   whoosh: (t) => noise(t, 0.4, { from: 500, to: 2400, loud: 0.13, soft: 0.14 }),
   night: (t) => [12, 9, 7, 4, 0].forEach((n, i) => tone(note(n), t + i * 0.34, 0.9, { loud: 0.1, soft: 0.04 })),
 };
-/** Plays a sound, if there is any. */
+/** Plays a sound. -> is there any? */
 export function play(name, n) {
-  if (!wanted.sounds || !ready()) return;
-  try { FX[name](ctx.currentTime + 0.005, n); } catch (err) { /* only a sound */ }
+  if (!wanted.sounds || !ready()) return false;
+  try { FX[name](ctx.currentTime + 0.005, n); return true; } catch (err) { return false; /* only a sound */ }
 }

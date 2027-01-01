@@ -1,6 +1,6 @@
 // Puddle Pets: works without the internet. The list below is written by tools/stamp.mjs whenever a file changes.
 // ---- written ----
-const VERSION = '488f856d02f5';
+const VERSION = '606207c272a0';
 const FILES = [
   'animals.js',
   'app.js',

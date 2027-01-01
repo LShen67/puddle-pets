@@ -1,8 +1,8 @@
 // Puddle Pets: one sum. A group of friends, then some more, and the question how many there are now. The child does the
 // adding with a finger: each friend that is tapped goes in, and is counted aloud.
 
-import { Scene, animate, bounce, burst, fly, make, mudOnScreen, nobody, onTap, popIn, still, wobble } from './stage.js';
-import { counted, lasts, play, say, soon } from './audio.js';
+import { Scene, animate, bounce, burst, confetti, fly, make, mudOnScreen, nobody, onTap, popIn, still, wobble } from './stage.js';
+import { cheerLasts, counted, lasts, play, say, soon } from './audio.js';
 import { animal, ANIMALS } from './animals.js';
 import { apple, coin, ICON, star } from './props.js';
 import { canopy, flame, GOAL, PLACE, trunk } from './scenes.js';
@@ -407,6 +407,15 @@ export class Sum {
     if (this.sign) this.sign.textContent = total;
     await scene.wait(long * 0.32 + 150);
     for (const s of this.seats) s.classList.remove('told');
+    // the tune comes when the sentence is over, and everybody dances to it, one after the other
+    confetti(scene, 26);
+    if (play('cheer', this.done)) {
+      const long = cheerLasts(this.done);
+      bounce(fact);
+      for (let at = 0, i = 0; at < long - 500; at += 130, i += 1) { bounce(this.seats[i % this.seats.length].firstElementChild, 300); await scene.wait(130); }
+      for (const s of this.seats) bounce(s.firstElementChild);
+      await scene.wait(450);
+    }
     await this[this.theme]();
     await this.reward(tellCoin);
   }
