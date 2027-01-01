@@ -1,6 +1,6 @@
 // Puddle Pets: everything around the sums. Choosing a pet, its home, the bath, the shop, paying with coins, and bedtime.
 
-import { Scene, animate, bounce, burst, confetti, fly, make, onTap, popIn, still, wobble } from './stage.js';
+import { Scene, animate, bounce, burst, confetti, fly, make, nobody, onTap, popIn, still, wobble } from './stage.js';
 import { counted, play, say, soon } from './audio.js';
 import { animal } from './animals.js';
 import { bank, basket, coin, heart, ICON, picture, soap, splash } from './props.js';
@@ -33,8 +33,12 @@ class Screen {
     this.point(null);
   }
 
+  /** Drawn anew because of the other device, and nobody has touched this one for a while: then it does not begin to talk. */
+  get hushed() { return !!this.calm && nobody(); }
+
   /** Says something now, and once more when nothing happens for a while. */
   tell(id, { every = 11000, show = null } = {}) {
+    if (this.hushed) return;
     this.again = () => { this.touched = Date.now(); say(id); };
     this.again();
     const mine = this.telling = {};
@@ -139,12 +143,12 @@ const SPOT = {
 const MUD = [[30, 30, 24], [64, 22, 20], [76, 42, 17], [20, 50, 16], [40, 72, 24], [66, 74, 20], [52, 54, 15]];   // on the pet: left, top, width in %
 
 export class Home extends Screen {
-  /** got: what was just bought; grew: and it was the meal that makes the pet bigger; hello: say hello first */
-  constructor(host, app, { got = null, grew = false, hello = false } = {}) {
+  /** got: what was just bought; grew: and it was the meal that makes the pet bigger; hello: say hello first; calm: see hushed */
+  constructor(host, app, { got = null, grew = false, hello = false, calm = false } = {}) {
     const s = app.state;
     const night = asleep(s) || evening();
     super(host, `home.sky-${night ? 'night' : 'day'}${asleep(s) ? '.asleep' : ''}`, homePlace(night, s.set.name));
-    Object.assign(this, { app, s, grew, pet: petOf(s), napping: asleep(s) });
+    Object.assign(this, { app, s, grew, calm, pet: petOf(s), napping: asleep(s) });
     this.garden = make('div.garden');
     this.buddy = make('div.buddy');
     this.body = make('button.body', { 'aria-label': 'Your pet' });
@@ -210,7 +214,7 @@ export class Home extends Screen {
       const row = make('div.others');
       s.pets.forEach((p, i) => {
         const b = make(`button.head${i === s.at ? '.on' : ''}`, { 'aria-label': p.kind }, petPicture(p, { crop: 'head' }));
-        onTap(b, () => { if (i === s.at || this.leaving) return; s.at = i; app.save(); play('hop'); app.home(false); });
+        onTap(b, () => { const now = s.pets.indexOf(p); if (now === s.at || now < 0 || this.leaving) return; s.at = now; app.save(); play('hop'); app.home(false); });
         row.append(b);
       });
       this.field.append(row);
@@ -218,6 +222,7 @@ export class Home extends Screen {
     }
     scene.run(async () => {
       if (got) { this.busy = true; await this.arrives(got); this.busy = false; }
+      if (this.missed) { app.home(false); return; }            // news came meanwhile
       if (this.pet.muddy) { this.bath(); return; }
       if (hello && !got) await scene.say(hello === 'morning' ? 'morning' : some('hello1', 'hello2'));
       this.wish();
@@ -240,7 +245,7 @@ export class Home extends Screen {
     });
     this.buddy.append(b);
     popIn(b);
-    play('pop');
+    if (!this.hushed) play('pop');
     this.tell(`want.${id}`, { every: 9000, show: () => (canBuy(s, id) ? b : this.go) });
   }
 
@@ -346,7 +351,7 @@ export class Home extends Screen {
         this.place();
         pet.muddy = false; app.save();
         this.quiet();
-        scene.run(async () => { sponge.remove(); play('twinkle'); const a = this.buddy.querySelector('.animal'); a.classList.add('glad'); burst(scene, this.buddy.getBoundingClientRect(), { kind: 'ring', n: 16, size: 34, far: 170, up: 210, ms: 1300 }); await scene.say('clean'); a.classList.remove('glad'); await scene.wait(200); this.wish(); });
+        scene.run(async () => { sponge.remove(); play('twinkle'); const a = this.buddy.querySelector('.animal'); a.classList.add('glad'); burst(scene, this.buddy.getBoundingClientRect(), { kind: 'ring', n: 16, size: 34, far: 170, up: 210, ms: 1300 }); await scene.say('clean'); a.classList.remove('glad'); await scene.wait(200); if (this.missed) app.home(false); else this.wish(); });
       }
     };
     this.buddy.addEventListener('pointerdown', rub);
@@ -361,8 +366,7 @@ export class Home extends Screen {
     onTap(moon, () => this.shh());
     this.field.append(make('div.doors', {}, [moon]));
     this.buddy.append(make('div.zzz', { 'aria-hidden': 'true' }, '<b>z</b><b>z</b><b>z</b>'));
-    play('night');
-    if (!hello) say('sleepy'); else this.shh();
+    if (!this.hushed) { play('night'); if (!hello) say('sleepy'); else this.shh(); }
     this.scene.run(async () => { while (asleep(this.s)) await this.scene.wait(1000); play('hooray'); this.app.home('morning'); });
   }
 
@@ -372,9 +376,9 @@ export class Home extends Screen {
 // ---- the shop ----
 const SIGN = { food: 'apple', toys: 'ball', wear: 'partyhat', garden: 'flowers' };
 export class Shop extends Screen {
-  constructor(host, app, shelf = 'food') {
+  constructor(host, app, shelf = 'food', calm = false) {
     super(host, 'shop');
-    Object.assign(this, { app, s: app.state });
+    Object.assign(this, { app, calm, s: app.state });
     if (shelf === 'pets' && PETS.every((k) => owns(this.s, k))) shelf = 'food';
     const back = make('button.round.small.home', { 'aria-label': 'Back home' }, ICON.home);
     onTap(back, () => { play('tap'); app.home(false); });
@@ -568,6 +572,7 @@ export class Party extends Screen {
       });
       return;
     }
+    n = Math.min(n, s.coins);              // the other device may have spent some already
     const was = s.coins - n;
     const box = make('div.bigbank', {}, `${bank()}<b>${was}</b>`);
     const dancer = make('div.dancer', {}, petPicture(petOf(s), { cls: 'glad' }));

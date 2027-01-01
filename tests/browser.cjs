@@ -89,6 +89,18 @@ const check = (name, ok, more) => {
   /** Puts up one certain sum. */
   const put = (page, theme, a, b) => page.evaluate(([t, x, y]) => { const app = window.pets.app; const from = Math.max(1, Math.min(8, x + y - 1)); app.going = { themes: Array(5).fill(t), k: 1, coins: 0, sum: { a: x, b: y, total: x + y, choices: [from, from + 1, from + 2] } }; app.sum(); }, [theme, a, b]);
   const five = async (page) => { const all = []; for (let i = 0; i < 5; i += 1) { await page.waitForFunction((k) => window.pets.app.now && window.pets.app.now.constructor.name === 'Sum' && window.pets.app.going && window.pets.app.going.k === k && window.pets.app.going.sum && window.pets.app.now.done === k, i, { timeout: 20000 }); all.push(await sum(page)); } return all; };
+  /** Switches the sync on, with a pretend GitHub. -> a function that does something on the other device */
+  async function pretend(page, context) {
+    const KEY = `github_pat_${'x7'.repeat(20)}`; const hub = { sha: 0, box: null };
+    await context.route('https://api.github.com/**', (r) => {
+      const q = r.request(); const say = (status, body) => r.fulfill({ status, contentType: 'application/json', headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' }, body: JSON.stringify(body) });
+      if (q.method() === 'OPTIONS') return say(200, {}); if (!q.url().includes('/contents/')) return say(200, { private: true });
+      if (q.method() === 'PUT') { const b = JSON.parse(q.postData()); if ((b.sha || '') !== (hub.box ? `s${hub.sha}` : '')) return say(409, {}); hub.box = JSON.parse(Buffer.from(b.content, 'base64').toString()); hub.sha += 1; return say(200, {}); }
+      return hub.box ? say(200, { sha: `s${hub.sha}`, content: Buffer.from(JSON.stringify(hub.box)).toString('base64') }) : say(404, {});
+    });
+    await page.evaluate((k) => window.pets.app.sync.connect(k), KEY);
+    return (f) => { f(hub.box.state); hub.box.n += 1; hub.sha += 1; };
+  }
   const pour = async (page) => { await page.waitForSelector('.pour .coinb'); const n = await page.locator('.pour .coinb').count(); for (let i = 0; i < n; i += 1) { await press(page, '.pour .coinb', i); await page.waitForTimeout(25); } };
 
   const all = {
@@ -373,6 +385,41 @@ const check = (name, ok, more) => {
       check('a key that has run out puts a dot on the lock', await page.locator('.lock.bad').count() === 1); await hold(page); check('and a new one can be pasted', await page.isVisible('#g-key') && /run out/.test(await page.textContent('#g-sync-say'))); await page.fill('#g-key', KEY); await page.click('#g-connect'); await till(page, () => document.getElementById('g-sync-off').hidden);
       await page.click('#g-reset'); check('it says that all devices start over', /every device/.test(await page.textContent('#g-reset'))); await page.waitForTimeout(1050); await page.click('#g-reset'); await page.evaluate(() => window.pets.app.sync.now()); await two.evaluate(() => window.pets.app.sync.now()); await till(two, () => window.pets.app.now && window.pets.app.now.constructor.name === 'Title'); check('and they do', !(await state(two)).pets.length);
       await page.click('#g-sync-stop'); check('stopping forgets the key', await page.evaluate(() => localStorage.getItem('puddle-pets-sync')) === null && await page.isVisible('#g-steps')); check('no errors on the second device', !wrong.length, wrong.join()); await c2.close();
+    }),
+
+    'news on the screen': () => run('news on the screen', PHONE, HOME({ coins: 10 }), async (page, context) => {
+      const other = await pretend(page, context); const now = () => page.evaluate(() => window.pets.app.sync.now()); const go = (f, ...x) => page.evaluate(([n, y]) => window.pets.app[n](...y), [f, x]);
+      await page.evaluate(() => window.pets.app.home(false)); await go('shop', 'toys'); await page.waitForTimeout(100); other((s) => { s.coins = 9; });
+      await page.evaluate(() => { window.petsHurry = 1; }); await press(page, '.ware[aria-label^="teddy"]'); await now(); await page.evaluate(() => { window.petsHurry = 5; }); await page.waitForFunction(() => window.pets.app.now.constructor.name === 'Pay'); check('a toy that was tapped is paid for, whatever comes from the other device meanwhile', await page.locator('.purse .coinb').count() === 9);
+      await go('home'); other((s) => { s.coins = 2; }); await now(); await go('pay', 'teddy', 'shop'); check('nothing to pay with any more: back to the shop', await at(page) === 'Shop');
+      // a bath, and somebody new comes to live there meanwhile
+      await go('home'); other((s) => { s.pets[0].muddy = true; s.pets.push({ kind: 'bunny', fed: 0, wear: {}, muddy: false, wish: '' }); }); await now(); await page.waitForSelector('.sponge'); other((s) => { s.coins = 8; s.pets.splice(1, 0, { kind: 'dino', fed: 0, wear: {}, muddy: false, wish: '' }); }); await now();
+      check('the bath goes on', await page.locator('.sponge').count() === 1); const spots = await page.$$eval('.mud', (l) => l.map((m) => { const r = m.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }));
+      await page.evaluate((l) => { for (const [x, y] of l) document.querySelector('.buddy').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: x, clientY: y })); }, spots); await page.waitForSelector('.wish'); check('and after it everything is as it is now', await page.textContent('.bankbox b') === '8' && await page.locator('button.head').count() === 3);
+      await now(); other((s) => { s.pets[0].muddy = true; }); await now(); await page.waitForSelector('.sponge'); other((s) => { s.pets.splice(1, 0, { kind: 'puppy', fed: 0, wear: {}, muddy: false, wish: '' }); }); await now(); await press(page, 'button.head[aria-label="bunny"]'); check('whose head is tapped, that one comes', await page.evaluate(() => { const s = window.pets.app.state; return s.pets[s.at].kind; }) === 'bunny');
+      // the round ends here, while the coins are spent there
+      await now(); other((s) => { s.coins = 1; for (const p of s.pets) p.muddy = false; }); await now();
+      await page.evaluate(async () => { window.shown = []; new MutationObserver(() => { const b = document.querySelector('.bigbank b'); if (b) window.shown.push(+b.textContent); }).observe(document.getElementById('host'), { childList: true, subtree: true }); const { Party } = await import('./home.js'); const a = window.pets.app; a.show(() => new Party(document.getElementById('host'), a, { n: 5, first: false })); });
+      await pour(page); await page.waitForFunction(() => window.pets.app.now.constructor.name === 'Home', null, { timeout: 15000 }); check('the bank never shows less than nothing', await page.evaluate(() => window.shown.length && Math.min(...window.shown) >= 0), JSON.stringify(await page.evaluate(() => [...new Set(window.shown)])));
+      // put down, while somebody plays on the other one
+      await now(); await page.evaluate(() => { const real = Date.now; Date.now = () => real() + 2 * 60e3; window.petsHeard.length = 0; }); for (let i = 0; i < 3; i += 1) { other((s) => { s.coins += 1; }); await now(); await page.waitForTimeout(300); }
+      check('a device that was put down shows the coins, and keeps quiet', await page.textContent('.bankbox b') === '4' && !(await heard(page)).length, (await heard(page)).join());
+      // the same game in a tab that lies behind
+      const two = await context.newPage(); await two.goto(page.url()); await two.waitForFunction(() => window.pets); await two.evaluate(() => { Object.defineProperty(document, 'hidden', { get: () => true }); }); await go('round'); other((s) => { s.coins += 1; }); await two.evaluate(() => window.pets.app.sync.now()); await page.waitForTimeout(300); check('a tab that lies behind does not send the game in front back to the cover', await at(page) === 'Sum'); await two.close();
+      await page.evaluate(() => { window.pets.app.going.sum = { a: 5, b: 4, total: 9, choices: [8, 9, 10] }; }); other((s) => { s.set.upto = 5; s.stage = 2; }); await now(); check('"up to 5 only" on the other device: the big sum that waits here is forgotten', await page.evaluate(() => window.pets.app.going.sum === null));
+      other((s) => { Object.assign(s, { born: Date.now(), pets: [], own: [], chosen: 'kitten', won: 1, coins: 0 }); }); await page.evaluate(() => { window.pets.app.going.k = 4; }); await now(); check('started all over there, and a new friend chosen: the old round is over here', await at(page) === 'Title' && await page.evaluate(() => window.pets.app.going === null));
+    }),
+
+    'news for grown-ups': () => run('news for grown-ups', PHONE, null, async (page, context) => {
+      const other = await pretend(page, context); const now = () => page.evaluate(() => window.pets.app.sync.now()); const KEY = `github_pat_${'x7'.repeat(20)}`;
+      await page.click('.ask input'); await page.keyboard.type('Sa'); other((s) => { s.set.nap = 5; }); await now(); await page.keyboard.type('m'); check('a name can be typed to its end', (await state(page)).set.name === 'Sam');
+      const b = await page.locator('.lock').boundingBox(); await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await page.mouse.down(); other((s) => { s.sums += 1; }); await now(); await page.waitForTimeout(1700); await page.mouse.up(); check('the lock can be held, though news comes', await page.evaluate(() => document.getElementById('grown').open));
+      if (await at(page) !== 'none') { await page.focus('.lock'); await page.keyboard.press('Enter'); await page.waitForFunction(() => document.getElementById('grown').open); }
+      other((s) => { Object.assign(s, { stage: 5, sums: 90, pets: [{ kind: 'piglet', fed: 2, wear: {}, muddy: false, wish: 'apple' }] }); }); await now(); for (const v of ['5', 'grow']) await page.evaluate((x) => document.querySelector(`[name="g-upto"][value="${x}"]`).click(), v); check('trying the choices takes nothing away from what came from the other device', (await state(page)).stage === 5, (await state(page)).stage);
+      for (const where of ['the page for grown-ups', 'title', 'home']) {
+        if (where !== 'the page for grown-ups') { await page.evaluate((w) => { document.getElementById('grown').close(); window.pets.app.sync.leave(); window.pets.app[w](); }, where); await page.waitForTimeout(150); await page.evaluate((w) => window.pets.app[w](), where); }
+        await page.evaluate((k) => { location.hash = `#sync=${k}`; }, KEY); await page.waitForTimeout(400); check(`a link that is opened in here (${where}) shows its key`, await page.evaluate(() => document.getElementById('grown').open && !window.pets.app.now) && await page.inputValue('#g-key') === KEY && !page.url().includes('github_pat'));
+      }
     }),
 
     'the back gesture': () => run('the back gesture', PHONE, HOME(), async (page) => {

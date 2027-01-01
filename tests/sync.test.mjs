@@ -10,12 +10,14 @@ const home = (more = {}) => { const s = fresh(); s.chosen = 'piglet'; bringHome(
 const KEY = `github_pat_${'a1'.repeat(20)}`;
 const dice = (seed) => () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
 
-/** A pretend GitHub with one private repository. lose: an answer gets lost after the file was written. */
+/** A pretend GitHub with one private repository. lose: an answer gets lost after the file was written: none at all, or it breaks
+ * off in the middle, or the browser sends the same once more by itself, and that is refused. */
 function hub() {
-  const g = { sha: 0, file: null, old: null, private: true, puts: 0, mode: '', lose: 0, stale: 0, offline: false };
-  const answer = (status, body) => ({ ok: status < 300, status, headers: { get: () => null }, json: async () => body });
+  const g = { sha: 0, file: null, old: null, private: true, puts: 0, asked: 0, mode: '', lose: 0, stale: 0, offline: false };
+  const answer = (status, body) => ({ ok: status < 300, status, headers: { get: () => null }, json: async () => { if (!body) throw new TypeError('lost'); return body; } });
   g.fetch = async (url, o) => {
-    await null;
+    g.asked += 1; await null;
+    if (g.mode === 'no answer') return new Promise(() => {});
     if (g.offline) throw new TypeError('offline');
     if (o.headers.Authorization !== `Bearer ${KEY}`) return answer(401, {});
     if (!url.includes('/contents/')) return answer(200, { private: g.private });
@@ -24,9 +26,10 @@ function hub() {
       const b = JSON.parse(o.body);
       if ((b.sha || null) !== (g.file ? String(g.sha) : null)) return answer(409, {});
       g.old = g.file && { file: g.file, sha: g.sha }; g.file = b.content; g.sha += 1; g.puts += 1;
-      if (g.lose) { g.lose -= 1; throw new TypeError('lost'); }
+      if (g.lose) { g.lose -= 1; if (g.puts % 3 === 0) throw new TypeError('lost'); return g.puts % 3 === 1 ? answer(200, null) : answer(409, {}); }
       return answer(200, { content: { sha: String(g.sha) } });
     }
+    if (g.mode === 'slow down') return answer(403, { message: 'You have exceeded a secondary rate limit.' });
     if (!g.file) return answer(404, {});
     if (g.stale && g.old) { g.stale -= 1; return answer(200, { sha: String(g.old.sha), content: g.old.file }); }
     return answer(200, { sha: String(g.sha), content: g.file });
@@ -161,4 +164,75 @@ test('three devices, a bad line, lost answers, old answers: in the end all have 
     assert.equal(textOf(read(JSON.stringify(s))), textOf(s));
     end(...list);
   }
+});
+
+test('whatever happens to an answer, what was sent counts once', async () => {
+  for (let k = 0; k < 3; k += 1) {
+    const g = hub(); g.puts = k; const a = device(g, home({ coins: 5 })); await a.sync.connect(KEY);
+    earn(a.state, 2); count(a.state); petOf(a.state).fed += 1; g.lose = 1; await a.sync.now(); await a.sync.now();
+    assert.deepEqual([a.state.coins, a.state.sums, petOf(a.state).fed], [7, 1, 1], `way ${k}`); end(a);
+  }
+});
+
+test('the same pet bought on both with just enough coins: it is paid for, once', () => {
+  const base = home({ coins: 10 }); const a = copy(base); buy(a, 'dino'); const b = copy(base); buy(b, 'dino');
+  assert.equal(merge(base, a, b).coins, 0);
+});
+
+test('asleep on one device: a round that ends on the other one a minute later wakes nobody', () => {
+  const now = Date.UTC(2027, 0, 1, 12); const base = home({ go: 1, goAt: now - 3e5 });
+  const a = copy(base); a.go = 2; roundDone(a, false, now); const b = copy(base); b.go = 0; roundDone(b, false, now + 60e3);
+  for (const m of [merge(base, a, b), merge(base, b, a)]) assert.deepEqual([m.nap, m.go, m.goAt], [a.nap, 0, now + 60e3]);
+});
+
+test('the first pet: coins won on two devices add up; of two different ones the nearer one stays', () => {
+  const s = (chosen, won) => Object.assign(fresh(), { chosen, won });
+  assert.equal(merge(s('dragon', 1), s('dragon', 2), s('dragon', 3)).won, 4);
+  for (const m of [merge(s('dragon', 1), s('dragon', 3), s('piglet', 0)), merge(s('', 0), s('piglet', 0), s('dragon', 3))]) assert.deepEqual([m.chosen, m.won], ['dragon', 3]);
+});
+
+test('a version that does not know a pet yet does not send it away: it keeps its place, its meals and its clothes', () => {
+  const base = home({ coins: 20 }); buy(base, 'dragon'); buy(base, 'apple'); buy(base, 'bow');
+  const old = copy(base); old.pets.pop(); old.at = 0; old.pets[0].fed = 5; earn(old, 2);       // as read there, and sent back
+  const m = merge(base, copy(base), old); assert.deepEqual(petOf(m), petOf(base)); assert.equal(m.pets[0].fed, 5); assert.equal(m.coins, base.coins + 2);
+});
+
+test('no answer at all, or another window that fell asleep in its turn: the sync gives up for now, and works again later', async () => {
+  const soon = (p) => Promise.race([p, new Promise((ok) => { setTimeout(() => ok('it hangs'), 1500); })]);
+  const g = hub(); const a = device(g, home({ coins: 5 }), { patience: 40 }); await a.sync.connect(KEY);
+  earn(a.state, 1); g.mode = 'no answer'; assert.match(await soon(a.sync.now()), /No connection/); g.mode = ''; assert.equal(await soon(a.sync.now()), '');
+  let held = true; const locks = { request: (name, o, fn) => (held ? new Promise((ok, no) => { o.signal.addEventListener('abort', () => no(o.signal.reason)); }) : fn()) };
+  const b = device(g, fresh(), { patience: 40, locks }); b.box.set('puddle-pets-sync', JSON.stringify({ key: KEY, on: true, dev: 'b' }));
+  assert.match(await soon(b.sync.now()), /open twice/); held = false; assert.equal(await soon(b.sync.now()), ''); assert.equal(b.state.coins, 6); end(a, b);
+});
+
+test('"slow down" is no matter for a grown-up, and what is not switched on promises nothing', async () => {
+  const g = hub(); const a = device(g, home()); await a.sync.connect(KEY); g.mode = 'slow down'; assert.match(await a.sync.now(), /slow down/); assert.equal(a.sync.status().status, 'waiting');
+  const b = device(g); g.offline = true; assert.match(await b.sync.connect(KEY), /No connection just now\. Please try again/); assert.ok(!b.sync.isOn()); end(a, b);
+});
+
+test('an older file was put back on GitHub: after some minutes the devices believe it, and nobody loses anything', async (t) => {
+  const g = hub(); const a = device(g, home({ coins: 5 })); await a.sync.connect(KEY); const first = g.file;
+  for (let i = 0; i < 3; i += 1) { earn(a.state, 1); await a.sync.now(); }
+  g.file = first; g.sha += 1; assert.match(await a.sync.now(), /not caught up/);
+  const real = Date.now; t.after(() => { Date.now = real; }); Date.now = () => real() + 6 * 60e3;
+  assert.equal(await a.sync.now(), ''); assert.equal(a.state.coins, 8); earn(a.state, 1); assert.equal(await a.sync.now(), ''); assert.equal(a.state.coins, 9); end(a);
+});
+
+test('a device that cannot save sends nothing: it would be taken away again after the next start', async () => {
+  const g = hub(); let room = true; const a = device(g, home({ coins: 5 }), { before: () => room }); await a.sync.connect(KEY); const n = g.puts;
+  room = false; earn(a.state, 3); assert.match(await a.sync.now(), /cannot save/); assert.equal(g.puts, n); room = true; assert.equal(await a.sync.now(), ''); assert.equal(g.puts, n + 1); end(a);
+});
+
+test('waiting for the game asks GitHub once, not five times; and a clock that was put right is no reason to stop looking', async (t) => {
+  const g = hub(); const a = device(g, home()); const b = device(g); await a.sync.connect(KEY); await b.sync.connect(KEY);
+  earn(a.state, 1); await a.sync.now(); b.free = false; const n = g.asked; await b.sync.now(); assert.equal(g.asked, n + 1); b.free = true;
+  const real = Date.now; t.after(() => { Date.now = real; }); Date.now = () => real() + 864e5; await b.sync.now(); Date.now = real; b.sync.look(); assert.equal(b.sync.status().status, 'busy'); await b.sync.now();
+  end(a, b);
+});
+
+test('a key is pasted while a sync is on its way: what that one brought does not count twice', async () => {
+  const g = hub(); const slow = async (url, o) => { if (!url.includes('/contents/')) await new Promise((ok) => { setTimeout(ok, 40); }); return g.fetch(url, o); };
+  const a = device(g, home({ coins: 5 }), { fetch: slow }); const b = device(g); await a.sync.connect(KEY); await b.sync.connect(KEY); earn(b.state, 3); await b.sync.now();
+  const p = a.sync.connect(KEY); await a.sync.now(); assert.equal(await p, ''); assert.equal(a.state.coins, 8); end(a, b);
 });

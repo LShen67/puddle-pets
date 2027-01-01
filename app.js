@@ -4,13 +4,15 @@ import { load, play, settings, sleep, wake } from './audio.js';
 import { Home, Party, Pay, petPicture, Shop, Title, Who } from './home.js';
 import { grownUps, lock } from './grown.js';
 import { Sum, THEMES } from './play.js';
-import { asleep, bringHome, buy, count, earn, friendsOf, petOf, read, ROUND, roundDone } from './state.js';
+import { asleep, bringHome, buy, canBuy, count, earn, friendsOf, owns, petOf, read, ROUND, roundDone } from './state.js';
+import { nobody } from './stage.js';
 import { learn, nextSum } from './sums.js';
 import { createSync, keyIn, storeOf } from './sync.js';
 
 const SAVED = 'puddle-pets';
 const host = document.getElementById('host');
 let kept = readSaved();                  // what lies in the storage, as far as this page knows
+let lost = false;                        // could the last change not be kept?
 
 const app = {
   state: read(kept),
@@ -20,7 +22,7 @@ const app = {
 
   /** -> was it kept? */
   save() { const done = app.keep(); sync.changed(); return done; },
-  keep() { const text = JSON.stringify(app.state); try { localStorage.setItem(SAVED, text); kept = text; return true; } catch (err) { return false; /* then only for today */ } },
+  keep() { const text = JSON.stringify(app.state); try { localStorage.setItem(SAVED, text); kept = text; lost = false; } catch (err) { lost = true; /* then only for today */ } return !lost; },
   heard() { settings(app.state.set); },
   lock: () => lock(() => grownUps(app), sync.status().status === 'trouble'),
   get sync() { return sync; },
@@ -35,15 +37,19 @@ const app = {
 
   title() { app.show(() => new Title(host, app)); },
 
-  /** hello: false, true, or 'morning' after a nap */
-  home(hello = false, { got = null, grew = false } = {}) {
+  /** hello: false, true, or 'morning' after a nap. calm: drawn anew while nobody was there, so it says nothing */
+  home(hello = false, { got = null, grew = false, calm = false } = {}) {
     if (!petOf(app.state)) { if (app.state.chosen) app.round(); else app.show(() => new Who(host, app)); return; }
-    app.show(() => new Home(host, app, { got, grew, hello }));
+    app.show(() => new Home(host, app, { got, grew, hello, calm }));
   },
 
-  shop(shelf = app.shelf) { if (asleep(app.state)) { app.home(); return; } app.show(() => new Shop(host, app, shelf)); },
+  shop(shelf = app.shelf, calm = false) { if (asleep(app.state)) { app.home(false, { calm }); return; } app.show(() => new Shop(host, app, shelf, calm)); },
 
-  pay(id, from) { app.show(() => new Pay(host, app, id, from)); },
+  pay(id, from) {
+    // it was tapped, and right then the other device spent the coins, or bought the same
+    if (owns(app.state, id) || !canBuy(app.state, id)) { if (from === 'home') app.home(); else app.shop(); return; }
+    app.show(() => new Pay(host, app, id, from));
+  },
 
   bought(id, what) { app.home(false, { got: id, grew: !!(what && what.grew) }); },
 
@@ -105,10 +111,11 @@ const app = {
 // ---- the other device: what was done there arrives here ----
 const sync = createSync({
   store: storeOf(location.hostname), storage: { getItem: (k) => localStorage.getItem(k), setItem: (k, v) => localStorage.setItem(k, v), removeItem: (k) => localStorage.removeItem(k) }, locks: navigator.locks, fetch: (...x) => fetch(...x), hidden: () => document.hidden,
-  before: () => catchUp(),
+  before: () => { catchUp(); return !lost || app.keep(); },
   state: () => app.state,
-  // not while coins are being counted on the screen: they would not be right any more
-  free: () => !(app.now instanceof Pay || app.now instanceof Party),
+  // not while coins are being counted on the screen: they would not be right any more. And a page that lies behind only sends:
+  // what it took over would throw the game in front back to the cover
+  free: () => !document.hidden && !(app.now instanceof Pay || app.now instanceof Party),
   apply(next) {
     const s = app.state;
     const was = JSON.stringify(s);
@@ -116,7 +123,7 @@ const sync = createSync({
     const pets = next.pets.map((p) => Object.assign(s.pets.find((x) => x.kind === p.kind) || {}, p));
     Object.assign(s, next, { set: Object.assign(s.set, next.set), pets });
     if (!app.keep()) { app.state = read(was); app.title(); return false; }
-    news();
+    news(JSON.parse(was));
     return true;
   },
   shown() {
@@ -126,11 +133,20 @@ const sync = createSync({
   },
 });
 /** Draws the screen anew when it shows something that has changed; but never under a child's finger. */
-function news() {
+function news(was) {
   const { state: s, now } = app;
-  if (!petOf(s) && !s.chosen) app.going = null;                 // somebody started all over
+  const again = s.born !== was.born;                            // somebody started all over
+  const who = friendsOf(s);
+  if (again || !who) app.going = null;
+  if (s.set.upto !== was.set.upto) app.forget();
   if (!now) return;                                             // the grown-ups' page looks for itself
-  if (!petOf(s) && !s.chosen) { if (!(now instanceof Who)) app.title(); } else if (now instanceof Title) { if (!now.started) app.title(); } else if (now instanceof Who) app.home(true); else if (now instanceof Home) { if (!now.busy && !now.washing && !now.leaving) app.home(false); } else if (now instanceof Shop) app.shop();
+  if (now instanceof Title) { if (!now.started && (who !== friendsOf(was) || !s.set.name !== !was.set.name)) app.title(); return; }
+  if (again || !who) { if (who || now.sure || !(now instanceof Who)) app.title(); return; }
+  if (now instanceof Who) { if (!now.sure) app.home(true); return; }
+  const shown = (x) => JSON.stringify([x.pets, x.at, x.coins, x.own, x.nap, x.set.name]);
+  if (shown(s) === shown(was)) return;
+  const calm = nobody();
+  if (now instanceof Home) { if (now.busy || now.washing || now.leaving) now.missed = true; else app.home(false, { calm }); } else if (now instanceof Shop && !now.leaving) app.shop(app.shelf, calm);
 }
 setInterval(() => { if (!document.hidden) sync.look(); }, 5000);
 window.addEventListener('online', () => sync.visible());
@@ -159,6 +175,7 @@ document.addEventListener('touchmove', (ev) => { if (ev.cancelable && !(ev.targe
 document.addEventListener('dblclick', (ev) => { if (!ev.target.closest('dialog, input')) ev.preventDefault(); });
 // The back gesture goes home first; only from there does it leave.
 window.addEventListener('popstate', () => {
+  if (location.hash.startsWith('#sync=')) return;               // a link from the other device, opened in here: that is no way back (see invited)
   if (document.getElementById('grown').open) { document.getElementById('grown').close(); history.pushState({ in: 1 }, ''); return; }
   if (app.now instanceof Title || app.now instanceof Home) { history.back(); return; }
   history.pushState({ in: 1 }, '');
@@ -187,7 +204,7 @@ function invited() {
   if (!location.hash.startsWith('#sync=')) return;
   const key = keyIn(location.hash);
   history.replaceState(history.state, '', location.pathname + location.search);
-  if (key) { if (document.getElementById('grown').open) document.getElementById('grown').close(); grownUps(app, key); }
+  if (key) grownUps(app, key);
 }
 window.addEventListener('hashchange', invited);
 invited();

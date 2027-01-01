@@ -35,6 +35,8 @@ export const level = (x) => (!x ? 0 : x.due ? 1 : x.ok >= 2 && x.ok / x.n >= 0.6
 
 let sure = 0;                            // when "Really?" was asked. (Out here, as the buttons below are told only once what to do)
 let before = null;                       // how far the child was: a grown-up who tries all the choices changes nothing by it
+/** News from the other device while this page is open: the child is as far as it says, unless it is only the choice here that holds it back. */
+const catchOn = ({ sums, stage, run, slips, set }) => { if (before && stage !== within(before.stage, set.upto)) before = { sums, stage, run, slips }; };
 /** invited: a key that came with a link from another device */
 export function grownUps(app, invited = '') {
   const d = $('grown');
@@ -97,7 +99,7 @@ export function grownUps(app, invited = '') {
   }
   app.hold();
   draw();
-  d.showModal();
+  if (!d.open) d.showModal();            // (a link from the other device can come while it is open)
   d.scrollTop = 0;
   drawSync(app, invited);
   return state;
@@ -155,5 +157,5 @@ function syncing(app, draw) {
   });
   $('g-copy-link').addEventListener('click', () => copy($('g-copy-link'), sync.key()));
   $('g-sync-stop').addEventListener('click', () => { sync.leave(); $('g-qr').hidden = true; $('g-code').replaceChildren(); drawSync(app, ''); });
-  document.addEventListener('synced', () => { if ($('grown').open) { if (sync.status().status === 'idle' && document.activeElement !== $('g-name')) { const at = $('grown').scrollTop; const asked = sure; if (!asked) draw(); $('grown').scrollTop = at; } drawSync(app); } });
+  document.addEventListener('synced', () => { if ($('grown').open) { catchOn(app.state); if (sync.status().status === 'idle' && document.activeElement !== $('g-name')) { const at = $('grown').scrollTop; const asked = sure; if (!asked) draw(); $('grown').scrollTop = at; } drawSync(app); } });
 }

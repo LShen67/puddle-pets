@@ -13,6 +13,8 @@ const SOON = 2000;                       // after a change here: wait for the ne
 const GAP = 8000;                        // and never send more often than this
 const LOOK = 45e3;                       // how often an open app looks for news
 const AGAIN = 60e3;
+const PATIENCE = 20e3;                   // for one answer from GitHub
+const OLDER = 5 * 60e3;                  // so long GitHub may still show an older copy
 
 export function storeOf(hostname) {
   const host = String(hostname || '').toLowerCase();
@@ -29,7 +31,7 @@ const plain = (b64) => new TextDecoder().decode(Uint8Array.from(atob(b64.replace
 
 /**
  * host: { state() the live state, apply(next) -> was it kept?, free() may it be changed now?, shown() the status is another,
- *         before() called before each round, store, storage, fetch, hidden(), locks }
+ *         before() called before each round -> false when the state is not kept on this device, store, storage, fetch, hidden(), locks }
  */
 export function createSync(host) {
   const { store } = host;
@@ -46,12 +48,15 @@ export function createSync(host) {
   const isOn = () => { const st = load(); return !!(st.key && st.on); };
 
   async function call(key, path, o = {}) {
-    let r;
-    try { r = await host.fetch(`${API}/repos/${store.owner}/${store.repo}${path}`, { cache: 'no-store', ...o, headers: { Authorization: `Bearer ${key}`, Accept: 'application/vnd.github+json', ...(o.headers || {}) } }); } catch (err) { throw new Trouble('No connection just now. It will sync by itself later.', 'later'); }
-    if (r.ok) return r.json();
+    let r; let said; let late;
+    const stop = new AbortController();
+    const ask = async () => { const a = await host.fetch(`${API}/repos/${store.owner}/${store.repo}${path}`, { cache: 'no-store', signal: stop.signal, ...o, headers: { Authorization: `Bearer ${key}`, Accept: 'application/vnd.github+json', ...(o.headers || {}) } }); return [a, a.ok ? await a.json() : await a.json().catch(() => null)]; };
+    // An answer that never comes, or breaks off in the middle, is no answer: what was sent may have arrived all the same.
+    try { [r, said] = await Promise.race([ask(), new Promise((ok, no) => { late = setTimeout(() => { no(new Error('no answer')); stop.abort(); }, host.patience || PATIENCE); })]); } catch (err) { throw new Trouble('No connection just now. It will sync by itself later.', 'later'); } finally { clearTimeout(late); }
+    if (r.ok) return said;
     if (r.status === 401) throw new Trouble('The key has run out or was removed. Make a new one and paste it here.', 'key');
     if (r.status === 409 || (r.status === 422 && o.method)) throw new Trouble('Another device was saving too. It will try again.', 'again');
-    if (r.status === 429 || (r.status === 403 && (r.headers.get('x-ratelimit-remaining') === '0' || r.headers.get('retry-after')))) throw new Trouble('GitHub asked the app to slow down. It will sync by itself later.', 'later');
+    if (r.status === 429 || (r.status === 403 && (r.headers.get('x-ratelimit-remaining') === '0' || r.headers.get('retry-after') || /rate limit/i.test((said && said.message) || '')))) throw new Trouble('GitHub asked the app to slow down. It will sync by itself later.', 'later');
     if (r.status === 404 && path.startsWith(`/contents/${FILE}`) && !o.method) return null;
     if (r.status === 403 || r.status === 404) throw new Trouble(o.method ? 'The key can read the shared copy, but not change it. Make one with Contents set to "Read and write".' : `The key does not reach ${store.repo}. When you make it, choose "Only select repositories" and pick ${store.repo}.`, 'key');
     throw new Trouble('GitHub is not answering properly. It will try again later.', 'later');
@@ -67,19 +72,24 @@ export function createSync(host) {
     if (!f) { await checkStore(st.key); return null; }        // no file yet, or no way in any more: GitHub says the same for both
     let box;
     try { box = JSON.parse(plain(f.content)); } catch (err) { box = null; }
-    if (!box || box.app !== 'puddle-pets' || !box.state || !Array.isArray(box.state.pets)) throw new Trouble('The shared copy could not be read. Nothing on this device was changed.', 'broken');
+    if (!box || box.app !== 'puddle-pets' || !box.state || !Array.isArray(box.state.pets)) throw new Trouble('The shared copy could not be read. Nothing on this device was changed. If it stays like this, delete pets.json on GitHub: this device then writes it anew.', 'broken');
     if (box.v > 1) throw new Trouble('Another device has a newer version. Close this app and open it again.', 'later');
-    if (st.n && box.n < st.n) throw new Trouble('GitHub has not caught up yet. It will try again.', 'again');        // an older copy than the one we know
     return { sha: f.sha, n: box.n || 1, by: box.by || {}, state: read(JSON.stringify(box.state)) };
   }
 
   async function round(force) {
-    host.before();
+    // what is not kept here would be missing after the next start, and would then be taken away from the others
+    if (host.before() === false) throw new Trouble('This device cannot save right now, so it did not sync.', 'broken');
     const st = load();
     if (!st.key || !st.on) return;
     const stopped = () => { const now = load(); return !now.on || now.key !== st.key || now.dev !== st.dev; };
     const there = await look(st);
     if (stopped()) return;
+    if (there && st.n && there.n < st.n) {          // an older copy than the one we know
+      if (!st.older) { st.older = Date.now(); keep(st); }
+      if (Math.abs(Date.now() - st.older) < OLDER) throw new Trouble('GitHub has not caught up yet. It will try again.', 'again');
+      st.base = null; st.tried = [];     // it stays like that: somebody put it back, or made it anew. Then it is as on the first day
+    } else if (st.older) { delete st.older; keep(st); }
     // What was sent last time arrived, but the answer was lost on the way: then our part is in there already.
     st.tried = Array.isArray(st.tried) ? st.tried : [];
     const landed = there && st.tried.find((x) => x.seq === there.by[st.dev]);
@@ -91,14 +101,13 @@ export function createSync(host) {
     let n = there ? there.n : st.n || 0;
     if (force || !there || textOf(shared) !== textOf(sharedOf(there.state))) {
       n += 1;
-      st.seq = (st.seq || 0) + 1;
-      st.tried = [...st.tried, { seq: st.seq, mine: sharedOf(mine) }].slice(-6);
+      const part = sharedOf(mine);
+      const was = st.tried[st.tried.length - 1];
+      if (!was || textOf(was.mine) !== textOf(part)) { st.seq = (st.seq || 0) + 1; st.tried = [...st.tried, { seq: st.seq, mine: part }].slice(-6); }        // (the same once more keeps its number)
       keep(st);
       const body = JSON.stringify({ app: 'puddle-pets', v: 1, n, by: { ...(there ? there.by : {}), [st.dev]: st.seq }, state: shared }, null, 1);
-      try { await call(st.key, `/contents/${FILE}`, { method: 'PUT', keepalive: host.hidden(), headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ message: 'Sync', content: base64(body), ...(there ? { sha: there.sha } : {}) }) }); } catch (err) {
-        if (err.kind !== 'later' && !stopped()) { st.tried.pop(); keep(st); }          // refused, so it surely did not arrive
-        throw err;
-      }
+      // Even a refusal does not say that it has not arrived: when a line breaks, browsers send it again by themselves, and the second one is refused.
+      await call(st.key, `/contents/${FILE}`, { method: 'PUT', keepalive: host.hidden(), headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ message: 'Sync', content: base64(body), ...(there ? { sha: there.sha } : {}) }) });
       if (stopped()) return;
     }
     // Here the game may have gone on meanwhile: that goes on top, and is sent in the next round.
@@ -106,14 +115,20 @@ export function createSync(host) {
     const moved = textOf(now) !== textOf(mine);
     const last = moved ? merge(mine, now, next) : next;
     const news = textOf(last) !== textOf(now);
-    if (news && !host.free()) throw new Trouble('Waiting for the game.', 'again');              // coins are being counted on the screen
+    if (news && !host.free()) throw new Trouble('Waiting for the game.', 'game');              // coins are being counted on the screen
     const before = load();
-    const { tried: gone, ...rest } = st;
+    const { tried: gone, older, ...rest } = st;
     keep({ ...rest, base: shared, n, at: Date.now() });
     if (news && !host.apply(last)) { keep(before); throw new Trouble('This device cannot save right now, so it did not sync.', 'broken'); }
     if (textOf(sharedOf(last)) !== textOf(shared)) soon();
   }
-  const alone = (fn) => (host.locks ? host.locks.request(KEPT, fn) : fn());          // two windows on one device take turns
+  /** Two windows on one device take turns. One that was put to sleep in the middle may never come to an end: then this one says so. */
+  async function alone(fn) {
+    if (!host.locks) return fn();
+    const stop = new AbortController();
+    const late = setTimeout(() => stop.abort(), (host.patience || PATIENCE) * 1.5);
+    try { return await host.locks.request(KEPT, { signal: stop.signal }, () => { clearTimeout(late); return fn(); }); } catch (err) { throw stop.signal.aborted ? new Trouble('The game is open twice on this device. Close the other window, and it will sync.', 'later') : err; } finally { clearTimeout(late); }
+  }
 
   /** One sync. -> '' when it worked, or what is wrong */
   function now(force = false) {
@@ -136,13 +151,16 @@ export function createSync(host) {
         const text = err.kind ? err.message : 'Something went wrong. It will try again later.';
         const helpless = err.kind === 'key' || err.kind === 'broken';
         set(helpless ? 'trouble' : 'waiting', text);
-        if (!helpless) { clearTimeout(timer); timer = setTimeout(() => { timer = null; now(); }, err.kind === 'again' ? GAP : AGAIN); }
+        clearTimeout(timer); timer = null;
+        // (a page that lies behind takes nothing over before it is looked at again: see visible)
+        if (!helpless && !(err.kind === 'game' && host.hidden())) timer = setTimeout(() => { timer = null; now(); }, err.kind === 'again' || err.kind === 'game' ? GAP : AGAIN);
         return text;
       } finally { going = null; }
     })();
     return going;
   }
-  function soon() { if (!timer && status !== 'trouble' && isOn()) timer = setTimeout(() => { timer = null; now(); }, Math.max(SOON, GAP - (Date.now() - tried))); }
+  const since = () => Math.abs(Date.now() - tried);               // (a clock that was wrong, and has been put right, is no reason to wait for hours)
+  function soon() { if (!timer && status !== 'trouble' && isOn()) timer = setTimeout(() => { timer = null; now(); }, Math.max(SOON, GAP - since())); }
 
   return {
     store, isOn, now,
@@ -150,19 +168,20 @@ export function createSync(host) {
     status: () => ({ on: isOn(), status, words, at: load().at || 0 }),
     changed: soon,
     /** In view for a while: is there news? */
-    look() { if (isOn() && !going && !timer && status !== 'trouble' && Date.now() - tried > LOOK) now(); },
-    visible() { if (isOn() && !going && Date.now() - tried > 4000) now(); },
+    look() { if (isOn() && !going && !timer && status !== 'trouble' && since() > LOOK) now(); },
+    visible() { if (isOn() && !going && (status === 'waiting' || since() > 4000)) now(); },
     hidden() { if (timer && status !== 'waiting') now(); },
     /** Switches it on, or takes a new key in place of an old one. -> '' when it worked, or what is wrong */
     async connect(text) {
       const key = keyIn(text);
       if (!key) return 'That does not look like a GitHub key. It starts with github_pat_ and is quite long.';
-      if (going) await going;
-      const old = load();
+      let old;
       try {
         await checkStore(key);
+        while (going) await going;
+        old = load();
         keep({ ...old, key, on: true, dev: old.dev || Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => b.toString(36)).join('') });
-      } catch (err) { return err.kind ? err.message : 'That did not work. Please try again.'; }
+      } catch (err) { return err.kind ? err.message.replace(/ It will .*/, ' Please try again in a moment.') : 'That did not work. Please try again.'; }        // (it is not on yet, so nothing happens by itself)
       status = 'idle';
       const wrong = await now(true);                 // it also writes, so a key that may only read is noticed now
       if (wrong && status === 'trouble') { if (old.key) keep(old); else host.storage.removeItem(KEPT); if (!old.key) set('idle'); else set('trouble', wrong); }

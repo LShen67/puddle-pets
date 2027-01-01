@@ -2,7 +2,7 @@
 // base is what both had when they last agreed. What was added since on either side counts: coins won, coins spent, meals, sums.
 // Nothing is taken away from a child: whatever was bought anywhere is there, and two of the same are paid for once.
 
-import { FULL, priceOf, read } from './state.js';
+import { FULL, priceOf, read, ROUND } from './state.js';
 
 /** What the devices share: all but the voice and the sounds, which each device has for itself. */
 export function sharedOf(s) { const c = JSON.parse(JSON.stringify(s)); delete c.set.voice; delete c.set.sounds; return c; }
@@ -44,15 +44,23 @@ export function merge(base, mine, theirs) {
     for (const part of ['hat', 'neck', 'feet']) { const id = pick((p) => p.wear[part] || ''); if (id) wear[part] = id; }
     return { kind, fed: base ? Math.max(0, m.fed + t.fed - was.fed) : Math.max(m.fed, t.fed), wear, muddy: pick((p) => p.muddy), wish: pick((p) => p.wish) };
   });
-  out.coins = Math.min(FULL, number((s) => s.coins) + back);
-  const kind = either((s) => (s.pets[s.at] ? s.pets[s.at].kind : ''));
+  out.coins = Math.min(FULL, base ? Math.max(0, mine.coins + theirs.coins - base.coins + back) : number((s) => s.coins));
+  // (a pet never goes away. If it is missing there, that device has an older version that does not know it: then it did not choose another)
+  const called = (s) => (s.pets[s.at] ? s.pets[s.at].kind : '');
+  const kind = base && called(base) && !petIn(theirs, called(base)) ? called(mine) : either(called);
   out.at = Math.max(0, out.pets.findIndex((p) => p.kind === kind));
-  Object.assign(out, either((s) => ({ chosen: s.chosen, won: s.won })));
-  if (!out.chosen) Object.assign(out, { chosen: mine.chosen || theirs.chosen, won: mine.chosen ? mine.won : theirs.won });
+  // the first pet, while it is being won: the coins for it add up. Two different ones: the one that is nearer to coming home
+  if (mine.chosen && mine.chosen === theirs.chosen) Object.assign(out, { chosen: mine.chosen, won: Math.min(ROUND - 1, number((s) => (s.chosen === mine.chosen ? s.won : 0))) });
+  else {
+    const first = !theirs.chosen || (mine.chosen && mine.won > theirs.won) ? mine : !mine.chosen || theirs.won > mine.won ? theirs : either((s) => ({ chosen: s.chosen, won: s.won }));
+    Object.assign(out, { chosen: first.chosen, won: first.won });
+  }
 
   Object.assign(out, either((s) => ({ stage: s.stage, run: s.run, slips: s.slips }), (m, t) => (t.stage > m.stage ? t : m)));
   out.last = either((s) => s.last);
-  Object.assign(out, either((s) => ({ go: s.go, goAt: s.goAt, nap: s.nap }), (m, t) => (t.goAt > m.goAt ? t : m)));       // the nap is for the child, so for both
+  Object.assign(out, either((s) => ({ go: s.go, goAt: s.goAt }), (m, t) => (t.goAt > m.goAt ? t : m)));
+  out.nap = either((s) => s.nap, (m, t) => Math.max(m, t));       // the nap is for the child, so for both; a round that ends on the other device wakes nobody
+  if (out.nap > out.goAt) out.go = 0;
 
   out.seen = {};
   for (const key of new Set([...Object.keys(theirs.seen), ...Object.keys(mine.seen)])) {
