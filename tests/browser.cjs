@@ -96,9 +96,9 @@ const check = (name, ok, more) => {
       await page.fill('.ask input', 'Sam');
       check('the name is kept on the device', (await state(page)).set.name === 'Sam');
       await enter(page);
-      check('first a pet is chosen', await at(page) === 'Who' && await page.locator('.pick').count() === 6);
+      check('first a pet is chosen', await at(page) === 'Who' && await page.locator('.pick').count() === 7);
       check('there is no going on without one', await page.isHidden('.yes'));
-      await page.waitForTimeout(350); await tap(page, '.pick', 3); await page.waitForTimeout(60); await tap(page, '.pick', 1); await page.waitForTimeout(400);
+      await page.waitForTimeout(350); await tap(page, '.pick', 4); await page.waitForTimeout(60); await tap(page, '.pick', 2); await page.waitForTimeout(400);
       check('each says what it is', (await heard(page)).includes('a.bunny') && (await heard(page)).includes('a.puppy'));
       await tap(page, '.yes');
       await page.waitForFunction(() => window.pets.app.now.constructor.name === 'Sum');
@@ -204,7 +204,7 @@ const check = (name, ok, more) => {
 
     'the shop': () => run('the shop', PHONE, HOME({ coins: 8 }), async (page) => {
       await enter(page); await tap(page, '.shopping'); await page.waitForFunction(() => window.pets.app.now.constructor.name === 'Shop');
-      for (const [i, n] of [[0, 4], [1, 4], [2, 6], [3, 4], [4, 5]]) { await tap(page, '.tab', i); check(`shelf ${i + 1}`, await page.locator('.ware').count() === n); }
+      for (const [i, n] of [[0, 4], [1, 4], [2, 6], [3, 4], [4, 6]]) { await tap(page, '.tab', i); check(`shelf ${i + 1}`, await page.locator('.ware').count() === n); }
       await page.waitForTimeout(150); await tap(page, '.ware', 0); await page.waitForTimeout(500);
       check('a pet costs ten: two coins are missing, and it says so', (await heard(page)).includes('need2') && await page.locator('.missing').count() === 2 && await at(page) === 'Shop');
       await tap(page, '.tab', 2); await page.waitForTimeout(150); await tap(page, '.ware', 5);
@@ -233,13 +233,13 @@ const check = (name, ok, more) => {
       await tap(page, '.buddy .body'); check('and the pet stroked', await page.locator('.buddy .glad').count() === 1);
     }),
 
-    'all six pets': () => run('all six pets', PHONE, HOME({ own: ['teddy', 'slide', 'pinwheel'], pets: ['piglet', 'puppy', 'kitten', 'bunny', 'dino', 'duckling'].map((kind) => ({ kind, fed: 20, wear: {}, muddy: false, wish: 'cake' })) }), async (page) => {
+    'all the pets': () => run('all the pets', PHONE, HOME({ own: ['teddy', 'slide', 'pinwheel'], pets: ['piglet', 'puppy', 'kitten', 'bunny', 'dino', 'duckling', 'dragon'].map((kind) => ({ kind, fed: 20, wear: {}, muddy: false, wish: 'cake' })) }), async (page) => {
       await enter(page); await page.waitForSelector('.wish');
       for (const [width, height] of [[320, 568], [390, 844], [768, 1024], [844, 390]]) {
         await page.setViewportSize({ width, height }); await page.waitForTimeout(200); await page.evaluate(() => { window.petsHeard.length = 0; });
         await tap(page, '.extra.teddy'); await page.waitForTimeout(40); check(`${width}x${height}: the teddy can be tapped, next to the pet`, (await heard(page)).join() === 'i.teddy', (await heard(page)).join());
-        const got = []; for (let i = 5; i >= 0; i -= 1) { await tap(page, '.others > .head', i); await page.waitForTimeout(120); got.push((await state(page)).at); }
-        check('and each of the pets', got.join() === '5,4,3,2,1,0', got.join());
+        const got = []; for (let i = 6; i >= 0; i -= 1) { await tap(page, '.others > .head', i); await page.waitForTimeout(120); got.push((await state(page)).at); }
+        check('and each of the pets', got.join() === '6,5,4,3,2,1,0', got.join());
       }
     }),
 

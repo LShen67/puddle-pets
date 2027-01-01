@@ -2,7 +2,7 @@
 
 import { within, STAGES } from './sums.js';
 
-export const PETS = ['piglet', 'puppy', 'kitten', 'bunny', 'dino', 'duckling'];
+export const PETS = ['dragon', 'piglet', 'puppy', 'kitten', 'bunny', 'dino', 'duckling'];
 export const SHOP = {
   food: { apple: 1, carrot: 1, lolly: 2, cake: 3 },
   toys: { ball: 3, teddy: 4, drum: 4, kite: 5 },

@@ -55,6 +55,15 @@ const KINDS = {
     face: path('M72 104 Q84 92 100 95 Q116 92 128 104 Q118 120 100 120 Q82 120 72 104 Z', '#F2822E') + line('M76 105 Q100 112 124 105', '#C95F14', 3.4) + ell(93, 100, 2, 1.6, '#C95F14') + ell(107, 100, 2, 1.6, '#C95F14'),
     beak: true, wings: true, feet: '#F2822E', tail: path('M140 200 Q176 204 182 178 Q160 174 138 184 Z', '#F2AE22'),
   },
+  dragon: {
+    fur: '#E8453C', dark: '#BF2F2C', light: '#FFFAF0', cheek: '#FFA596', hat: 30, iris: '#FFD02E', claws: true, fangs: true,
+    back: both(path('M70 172 Q36 120 16 30 Q-6 50 -14 88 Q2 88 6 104 Q-8 120 -9 146 Q8 139 18 150 Q16 170 25 186 Q44 174 70 186 Z', '#EAC8BA', EDGE) + line('M64 168 Q34 118 18 44 M62 172 Q34 142 8 106 M62 178 Q42 164 20 152', '#D39F89', 3.8)),
+    horn: path('M86 38 Q92 16 101 -4 Q110 16 114 38 Z', '#FFFDF6', 'stroke="#D8CDBB" stroke-width="2" stroke-linejoin="round"') + line('M89.5 26 Q101 32 111.5 23 M93.5 13 Q102 17.5 107.5 10', '#CFC2AD', 2.8),
+    ears: both(path('M42 70 Q20 36 30 4 Q62 14 84 42 Z', '#E8453C', EDGE) + path('M46 56 Q32 36 37 17 Q56 26 70 42 Z', '#EAC8BA')),
+    marks: ell(131, 50, 13, 9, '#BF2F2C', 'opacity=".5" transform="rotate(34 131 50)"') + ell(118, 41, 5.5, 4, '#BF2F2C', 'opacity=".5"'),
+    face: ell(100, 114, 40, 23, '#F2665A') + ell(87, 104, 4, 5, '#8E1F22') + ell(113, 104, 4, 5, '#8E1F22'),
+    mouth: 116, wide: true, tail: line('M138 196 Q176 214 184 192', '#E8453C', 12) + path('M172 192 L188 170 L198 196 Z', '#BF2F2C', 'stroke="#BF2F2C" stroke-width="4" stroke-linejoin="round"'),
+  },
   frog: {
     fur: '#62BD68', dark: '#3E9650', light: '#DFF3B4', cheek: '#F48FA0', hat: 48, eyes: [[66, 46], [134, 46]],
     ears: both(ell(66, 48, 27, 26, '#62BD68') + ell(66, 46, 19, 19, '#FFFFFF')),
@@ -90,7 +99,7 @@ export const ANIMALS = Object.keys(KINDS);
 function eyes(k) {
   const at = k.eyes || [[75, 84], [125, 84]];
   const big = k.eyes ? 1.15 : 1;
-  const open = at.map(([x, y]) => `<g class="blink" style="transform-origin:${x}px ${y}px">${ell(x, y, 8 * big, 10 * big, INK)}${ell(x - 2.6, y - 3.8, 3.3, 3.5, '#fff')}${ell(x + 2.8, y + 3.6, 1.6, 1.7, '#fff', 'opacity=".75"')}</g>`).join('');
+  const open = at.map(([x, y]) => `<g class="blink" style="transform-origin:${x}px ${y}px">${k.iris ? ell(x, y + 1, 18, 18, k.dark, 'opacity=".45"') + ell(x, y, 16.5, 16.5, k.iris) : ''}${ell(x, y, 8 * big, 10 * big, INK)}${ell(x - 2.6, y - 3.8, 3.3, 3.5, '#fff')}${ell(x + 2.8, y + 3.6, 1.6, 1.7, '#fff', 'opacity=".75"')}</g>`).join('');
   const lid = k.eyes ? at.map(([x, y]) => ell(x, y, 19, 19, k.fur)).join('') : '';
   const shut = lid + at.map(([x, y]) => line(`M${x - 10} ${y - 1} q10 9 20 0`, INK, 4.6)).join('');
   const glad = lid + at.map(([x, y]) => line(`M${x - 10} ${y + 4} q10 -13 20 0`, INK, 5)).join('');
@@ -105,9 +114,11 @@ function mouths(k) {
   const d = k.grin ? 24 : k.wide ? 13 : 7;
   let smile = k.cat || k.teeth ? line(`M100 ${y - 4} v4 q-7 9 -15 3 M100 ${y} q7 9 15 3`, INK, 3.4) : line(`M${100 - w} ${y} Q100 ${y + d * 1.7} ${100 + w} ${y}`, INK, 4);
   if (k.teeth) smile = path(`M94.5 ${y + 3} h11 v7.5 q0 2.5 -2.5 2.5 h-6 q-2.5 0 -2.5 -2.5 Z`, '#fff', 'stroke="#CFC7DC" stroke-width="1.2"') + line(`M100 ${y + 4} v8`, '#CFC7DC', 1.2) + smile;
+  const fangs = (at) => (k.fangs ? both(path(`M${at} ${y + 2} L${at + 4} ${y + 12} L${at + 9} ${y + 4} Z`, '#fff')) : '');
+  smile = fangs(82) + smile;
   if (k.tongue) smile = path(`M93 ${y + 5} q0 15 8 15 q8 0 7 -15 Z`, '#F4828F') + smile;
   const o = Math.max(w * 0.86, 14);
-  const open = path(`M${100 - o} ${y - 2} Q100 ${y + 4} ${100 + o} ${y - 2} Q${100 + o * 0.9} ${y + 22} 100 ${y + 23} Q${100 - o * 0.9} ${y + 22} ${100 - o} ${y - 2} Z`, '#7C2745') + ell(100, y + 15.5, o * 0.55, 6, '#F4828F');
+  const open = path(`M${100 - o} ${y - 2} Q100 ${y + 4} ${100 + o} ${y - 2} Q${100 + o * 0.9} ${y + 22} 100 ${y + 23} Q${100 - o * 0.9} ${y + 22} ${100 - o} ${y - 2} Z`, '#7C2745') + ell(100, y + 15.5, o * 0.55, 6, '#F4828F') + fangs(82);
   return `<g class="m-smile">${smile}</g><g class="m-open">${open}</g>`;
 }
 
@@ -134,7 +145,7 @@ export function animal(kind, { wear = {}, rain = null, crop = 'all', cls = '' } 
   const wool = k.wool ? [[66, 152, 17], [60, 176, 18], [70, 200, 17], [100, 206, 18], [130, 200, 17], [140, 176, 18], [134, 152, 17], [100, 140, 20]].map(([x, y, r]) => ell(x, y, r, r, body)).join('') : '';
   const limb = k.wings
     ? (s) => `<g class="arm ${s}">${path('M66 148 Q38 158 42 190 Q62 192 72 170 Z', k.dark)}</g>`
-    : (s) => `<g class="arm ${s}">${line('M68 152 Q53 162 53 184', SHADE, 21)}${line('M66 150 Q50 160 50 181', body, 20)}${k.hand ? ell(50, 185, 10, 9, k.hand) : ''}${line('M58 149 Q42 160 41 178', '#fff', 3, 'opacity=".3"')}</g>`;
+    : (s) => `<g class="arm ${s}">${line('M68 152 Q53 162 53 184', SHADE, 21)}${line('M66 150 Q50 160 50 181', body, 20)}${k.hand ? ell(50, 185, 10, 9, k.hand) : ''}${k.claws ? path('M41 184 L43 197 L48 189 L51 199 L55 189 L59 196 L60 183 Z', '#fff') : ''}${line('M58 149 Q42 160 41 178', '#fff', 3, 'opacity=".3"')}</g>`;
   const wet = wear.feet === 'wellies' || rain;
   const feet = wet ? '' : both(ell(77, 212, 20, 10.5, k.feet || (k.wool ? k.dark : k.dark)));
   const head = k.flat ? ell(100, 93, 74, 46, k.fur, EDGE) : ell(100, 85, 66, 57, k.fur, k.wool ? '' : EDGE);
@@ -142,6 +153,6 @@ export function animal(kind, { wear = {}, rain = null, crop = 'all', cls = '' } 
   const hat = wear.hat && WEAR[wear.hat] ? `<g class="hat">${WEAR[wear.hat](k)}</g>` : '';
   const neck = wear.neck && NECK[wear.neck] ? NECK[wear.neck](k) : '';
   const view = crop === 'head' ? '18 -22 164 164' : '0 -44 200 270';
-  return `<svg class="animal ${kind} ${crop === 'head' ? 'bust' : ''} ${cls}" viewBox="${view}" aria-hidden="true" style="--d:-${(Math.random() * 5).toFixed(1)}s">${crop === 'all' ? ell(100, 218, 58, 7, 'rgba(43,35,80,.16)', 'class="floor"') : ''}<g class="whole"><g class="tail">${k.tail}</g><g class="trunk">${feet}${path(torso, body, k.wool ? '' : EDGE)}${wool}${k.wool ? '' : ell(100, 184, 30, 27, k.light)}${k.spot || ''}${wet ? boots(...(rain || [])) : ''}${limb('left')}<g transform="translate(200 0) scale(-1 1)">${limb('right')}</g></g>${drop}<g class="neck">${neck}</g><g class="head">${k.ears || ''}${head}${k.marks}${both(ell(k.flat ? 46 : 51, k.flat ? 100 : 104, 11, 7.5, k.cheek, 'opacity=".5"'))}${k.front || ''}${k.face}${eyes(k)}${mouths(k)}${hat}</g></g></svg>`;
+  return `<svg class="animal ${kind} ${crop === 'head' ? 'bust' : ''} ${cls}" viewBox="${view}" aria-hidden="true" style="--d:-${(Math.random() * 5).toFixed(1)}s">${crop === 'all' ? ell(100, 218, 58, 7, 'rgba(43,35,80,.16)', 'class="floor"') : ''}<g class="whole">${crop === 'all' && k.back ? `<g class="back">${k.back}</g>` : ''}<g class="tail">${k.tail}</g><g class="trunk">${feet}${path(torso, body, k.wool ? '' : EDGE)}${wool}${k.wool ? '' : ell(100, 184, 30, 27, k.light)}${k.spot || ''}${wet ? boots(...(rain || [])) : ''}${limb('left')}<g transform="translate(200 0) scale(-1 1)">${limb('right')}</g></g>${drop}<g class="neck">${neck}</g><g class="head">${k.ears || ''}${['partyhat', 'crown'].includes(wear.hat) ? '' : k.horn || ''}${head}${k.marks}${both(ell(k.flat ? 46 : 51, k.flat ? 100 : 104, 11, 7.5, k.cheek, 'opacity=".5"'))}${k.front || ''}${k.face}${eyes(k)}${mouths(k)}${hat}</g></g></svg>`;
 }
 export const WEARABLE = { hat: Object.keys(WEAR), neck: Object.keys(NECK), feet: ['wellies'] };

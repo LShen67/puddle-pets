@@ -162,7 +162,8 @@ export class Home extends Screen {
 
   drawPet(pet = this.pet) { this.body.innerHTML = petPicture(pet, { cls: this.napping ? 'shut' : '' }); }
 
-  big(size) { this.buddy.style.setProperty('--grown', [0.84, 0.92, 1, 1.08][size]); }
+  /** (The dragon has a horn: a little smaller, or it would hide the name on the house.) */
+  big(size) { this.buddy.style.setProperty('--grown', [0.84, 0.92, 1, 1.08][size] * (this.pet.kind === 'dragon' ? 0.9 : 1)); }
 
   drawGarden(but) {
     this.garden.replaceChildren();
