@@ -386,6 +386,8 @@ const check = (name, ok, more) => {
     await hand.up();
     await page.waitForTimeout(120);
   }
+  /** Waits until all that grows or flies into its place is there. (What floats for ever doesn't count.) */
+  const still = (page) => page.evaluate(() => Promise.race([new Promise((ok) => { setTimeout(ok, 2500); }), Promise.all(document.getAnimations().filter((x) => x.effect && x.effect.getComputedTiming().endTime !== Infinity).map((x) => x.finished.catch(() => {})))]).then(() => {}));
   const outside = (page, sel) => page.evaluate((s) => [...document.querySelectorAll(s)].filter((e) => e.getBoundingClientRect().width).filter((e) => { const b = e.getBoundingClientRect(); return b.left < -2 || b.top < -2 || b.right > innerWidth + 2 || b.bottom > innerHeight + 2; }).map((e) => `${e.className.baseVal === undefined ? e.className : 'svg'} ${['left', 'top', 'right', 'bottom'].map((k) => Math.round(e.getBoundingClientRect()[k]))}`).join(' | '), sel);
   const inside = async (page, sel) => !(await outside(page, sel));
 
@@ -393,8 +395,8 @@ const check = (name, ok, more) => {
   for (const [width, height] of [[320, 568], [360, 640], [390, 844], [430, 932], [568, 320], [740, 360], [844, 390], [768, 1024], [1024, 768], [841, 701], [820, 1180], [1180, 820], [1366, 768]]) {
     all[`${width}x${height}`] = () => run(`${width}x${height}`, { viewport: { width, height }, hasTouch: true }, HOME({ coins: 20, stage: 4, pets: [{ kind: 'bunny', fed: 20, wear: { hat: 'crown', neck: 'scarf', feet: 'wellies' }, wish: 'cake' }, { kind: 'dino', fed: 0, wear: {} }], own: ['ball', 'teddy', 'drum', 'kite', 'flowers', 'pinwheel', 'tent', 'slide', 'crown', 'scarf', 'wellies'] }), async (page) => {
       const bad = [];
-      const see = async (what, sel) => { const o = await outside(page, sel); if (o) bad.push(`${what}: ${o}`); };
-      const small = (sel, least) => page.evaluate(([s, l]) => [...document.querySelectorAll(s)].map((e) => e.getBoundingClientRect()).filter((b) => b.width && Math.min(b.width, b.height) < l).map((b) => `${Math.round(b.width)}x${Math.round(b.height)}`).join(), [sel, least]);
+      const see = async (what, sel) => { await still(page); const o = await outside(page, sel); if (o) bad.push(`${what}: ${o}`); };
+      const small = async (sel, least) => { await still(page); return page.evaluate(([s, l]) => [...document.querySelectorAll(s)].map((e) => e.getBoundingClientRect()).filter((b) => b.width && Math.min(b.width, b.height) < l).map((b) => `${Math.round(b.width)}x${Math.round(b.height)}`).join(), [sel, least]); };
       await page.waitForTimeout(200); await see('cover', '.go, h1, .lock, .cover'); await enter(page); await page.waitForSelector('.wish'); await page.waitForTimeout(150);
       await see('home', '.round, .bankbox, .wish, .others > .head, .lock, .extra'); let s = await small('.round, .wish', 56); if (s) bad.push(`home, small: ${s}`);
       for (const theme of ['puddle', 'apples', 'bus', 'rocket']) {
