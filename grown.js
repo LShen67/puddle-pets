@@ -121,7 +121,7 @@ function drawSync(app, invited) {
   const apart = IPAD && !navigator.standalone;
   $('g-invited').hidden = !invited;
   $('g-steps').hidden = !!invited;
-  $('g-invited-say').textContent = apart ? 'The key from your other device is here. This page is Safari, and the app on the Home Screen keeps its own pet. So copy the key, open Puddle Pets from its icon, hold the lock there, and paste it under "Same pet on two devices".' : 'The key from your other device is here. Tap Connect, and the same pet lives on this device as well.';
+  $('g-invited-say').textContent = apart ? 'The key from your other device is here. This page is Safari, and the app on the Home Screen keeps its own pet. So copy the key, open Games for Leo from its icon, hold the lock there, and paste it under "Same pet on two devices".' : 'The key from your other device is here. Tap Connect, and the same pet lives on this device as well.';
   $('g-copy-key').hidden = !apart;
   if (invited) $('g-sync').scrollIntoView();
 }

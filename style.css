@@ -162,10 +162,13 @@ i { font-style: normal; }
 .title:not(.upright) .field { display: grid; grid-template: auto auto / 1.15fr 1fr; justify-items: center; align-content: center; align-items: center; }
 .title:not(.upright) h1 { grid-area: 1 / 1 / 2 / 3; }
 .title:not(.upright) .cover { width: min(52vw, 84vh); }
+.title.upright.early .cover { width: min(96vmin, 50vh, 700px); }       /* the question for the name needs room as well */
 .title:not(.upright).early .field { grid-template: auto auto auto / 1.15fr 1fr; }
 .title:not(.upright).early .cover { grid-area: 2 / 1 / 4 / 2; }
 .title h1 { margin: 0; font-weight: 800; font-size: clamp(56px, 20vmin, 168px); line-height: .96; text-align: center; letter-spacing: -.01em; }
 .title h1 span { display: inline-block; margin: 0 .12em; }
+.title h1 .line { margin: 0; white-space: nowrap; }
+.title h1 .line b { --c1: #2C86C4; }
 .title h1 b { position: relative; display: inline-block; color: var(--c1, #F2604B); -webkit-text-stroke: .13em #FFF7E6; paint-order: stroke fill; filter: drop-shadow(0 .05em 0 rgba(43, 35, 80, .22)); rotate: calc((var(--i) - 4) * 1.1deg); animation: dance 2.6s calc(var(--i) * -.21s) ease-in-out infinite alternate; }
 .title h1 b:nth-child(4n+2) { --c1: #E88A12; }
 .title h1 b:nth-child(4n+3) { --c1: #37993E; }

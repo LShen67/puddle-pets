@@ -72,7 +72,7 @@ export class Title extends Screen {
     const who = petOf(state) ? petOf(state).kind : state.chosen;
     const three = [who || 'piglet', ...['frog', 'duckling', 'lamb', 'puppy'].filter((k) => k !== who)].slice(0, 3);
     this.field.append(
-      make('h1', { 'aria-label': 'Puddle Pets' }, word('Puddle', 0) + word('Pets', 6)),
+      make('h1', { 'aria-label': 'Games for Leo' }, `${word('Games', 0)} <span class="line">${word('for', 5)}${word('Leo', 8)}</span>`),
       make('div.cover', {}, `${GOAL.puddle.draw()}<div class="trio">${three.map((k, i) => `<div style="--i:${i}">${animal(k, { rain: [['#FFC933', '#E29A10'], ['#F2604B', '#C9402F'], ['#3E9BD6', '#2877AE']][i], cls: i === 1 ? '' : 'glad' })}</div>`).join('')}</div>`),
     );
     if (!state.rounds && !state.set.name && !state.chosen && !state.pets.length) {

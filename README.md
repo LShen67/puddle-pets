@@ -1,4 +1,6 @@
-# Puddle Pets
+# Games for Leo
+
+(Called Puddle Pets at first. The address, the repository and what is kept on a device still go by that name, so that no pet gets lost.)
 
 First sums to ten, for children of about three to five. Friends jump into a muddy puddle, climb into a bus or fly off in a rocket, and the child finds out how many there are now. Every sum wins a coin, and coins buy apples, hats and toys for a pet of their own.
 

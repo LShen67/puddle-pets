@@ -19,7 +19,7 @@ export function storeOf(hostname) {
   return { owner: host.endsWith('.github.io') ? host.slice(0, -'.github.io'.length) : 'example', repo: 'puddle-pets-data' };
 }
 /** GitHub's own page for making the key, filled in as far as that is possible. */
-export const keyPage = (store) => `https://github.com/settings/personal-access-tokens/new?${new URLSearchParams({ name: 'Puddle Pets sync', description: 'Lets Puddle Pets keep the same pet on our devices', target_name: store.owner, expires_in: '366', contents: 'write' })}`;
+export const keyPage = (store) => `https://github.com/settings/personal-access-tokens/new?${new URLSearchParams({ name: 'Games for Leo sync', description: 'Lets Games for Leo keep the same pet on our devices', target_name: store.owner, expires_in: '366', contents: 'write' })}`;
 /** From what was pasted: the key, or a link with the key in it. -> '' when it is neither */
 export function keyIn(text) { let t = String(text || '').trim().replace(/^.*#sync=/, ''); try { t = decodeURIComponent(t); } catch (err) { /* as it is */ } return /^(github_pat_|gh[a-z]_)\w{20,}$/.test(t) ? t : ''; }
 
