@@ -1,6 +1,6 @@
 // Puddle Pets: the program. It remembers, goes from one screen to the next, and keeps small hands from leaving by accident.
 
-import { APPLE, load, play, settings, sleep, wake } from './audio.js';
+import { APPLE, load, play, setOwn, settings, sleep, wake } from './audio.js';
 import { Home, Party, Pay, petPicture, Shop, Title, Who } from './home.js';
 import { grownUps, lock } from './grown.js';
 import { Sum, THEMES } from './play.js';
@@ -8,6 +8,7 @@ import { asleep, bringHome, buy, canBuy, count, earn, friendsOf, owns, petOf, re
 import { nobody } from './stage.js';
 import { learn, nextSum } from './sums.js';
 import { createSync, keyIn, storeOf } from './sync.js';
+import { kept as voices } from './voices.js';
 
 const SAVED = 'puddle-pets';
 const host = document.getElementById('host');
@@ -198,6 +199,7 @@ setInterval(async () => {
 
 app.heard();
 load();
+voices().then(setOwn, () => { /* no storage, no voices */ });
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});      // so that the pets are not cleared away
 app.title();
 // A link or a QR code from another device of the family: the key is taken out of the address at once, and shown to a grown-up.

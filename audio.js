@@ -14,6 +14,7 @@ export const APPLE = /iP(hone|ad|od)/.test(navigator.userAgent) || (/Macintosh/.
 let seen = null;                         // how far the clock of the sound was at the last tap
 let asked = 0;                           // since when it has been asked to wake
 let hum = null;
+let mic = false;                         // while a grown-up records: nothing else sounds
 function build() {
   const Kind = window.AudioContext || window.webkitAudioContext;
   if (!Kind) return;
@@ -39,13 +40,17 @@ function stuck() {
 }
 /** To be called in a tap: browsers only let a page sound after one, and phones put the sound to sleep after a call. */
 export function wake(tap = true) {
-  if (document.hidden) return;
+  if (document.hidden || mic) return;
   if (tap && ctx && (ctx.state === 'closed' || stuck())) drop();
   if (!ctx) { if (tap) build(); }
   if (ctx && ctx.state !== 'running') { asked = asked || performance.now(); ctx.resume().then(() => { asked = 0; }, () => {}); }
 }
 export function sleep() { hush(); if (APPLE) drop(); else if (ctx && ctx.state === 'running') ctx.suspend().catch(() => {}); }
 const ready = () => ctx && ctx.state === 'running' && !document.hidden;
+
+/** The microphone and the loudspeaker share one sound system: for the time of a recording it belongs to the microphone. */
+export function beforeMic() { mic = true; hush(); drop(); if (navigator.audioSession) { try { navigator.audioSession.type = 'play-and-record'; } catch (err) { /* an older one */ } } }
+export function afterMic() { mic = false; if (navigator.audioSession) { try { navigator.audioSession.type = 'playback'; } catch (err) { /* an older one */ } } }
 
 /** For a grown-up who hears nothing: everything from the start, and something to listen to. -> does it run, as far as one can tell? */
 export async function tryOut() {
@@ -86,12 +91,36 @@ async function fetchAll() {
 }
 /** Unpacks the recordings. It needs no tap, and has nothing to do with what sounds. */
 let unpack = null;
-function unpacker() {
+export function unpacker() {
   const Kind = window.OfflineAudioContext || window.webkitOfflineAudioContext;
   for (const rate of [24000, 44100]) { if (!unpack && Kind) { try { unpack = new Kind(1, 1, rate); } catch (err) { /* older ones don't take every rate */ } } }
   return unpack;
 }
+
+// ---- the family's own voices (voices.js): they are said like the other sentences ----
+const own = new Map();                   // 'own.3' -> AudioBuffer
+let fresh = [];                          // new ones are heard first
+let before = '';
+export function setOwn(list) {
+  own.clear();
+  if (!unpacker()) return;
+  for (const { id, pcm } of list) { const b = unpack.createBuffer(1, pcm.length, unpack.sampleRate); const d = b.getChannelData(0); for (let i = 0; i < d.length; i += 1) d[i] = pcm[i] / 32768; own.set(`own.${id}`, b); }
+  fresh = fresh.filter((id) => own.has(id));
+}
+export const newOwn = (id) => { fresh.push(`own.${id}`); };
+/** Is it time for one of them? After some of the right answers, and always when sure. -> its id, or '' */
+export function family(sure) {
+  if (!own.size || !wanted.voice || !(sure || fresh.length || Math.random() < 0.35)) return '';
+  const ids = [...own.keys()];
+  const others = ids.filter((id) => id !== before);
+  before = fresh.shift() || (others.length ? others : ids)[Math.floor(Math.random() * (others.length || 1))];
+  return before;
+}
+/** One of them, for the grown-up who has just recorded it. */
+export function hearOwn(id) { wanted = { voice: true, sounds: true }; return say(`own.${id}`); }
+
 async function buffer(id) {
+  if (own.has(id)) return own.get(id);
   if (made.has(id)) return made.get(id);
   if (!index || !bytes || !index[id] || !unpacker()) return null;
   const [from, length] = index[id];
@@ -105,7 +134,7 @@ async function buffer(id) {
 async function awake() { for (let i = 0; i < 15 && !ready() && !document.hidden; i += 1) await new Promise((ok) => { setTimeout(ok, 100); }); }
 /** Makes sentences ready that will be needed in a moment. */
 export const soon = (...ids) => { for (const id of ids) buffer(id).catch(() => {}); };
-export const lasts = (id) => (index && index[id] ? index[id][2] : words && words[id] ? 500 + words[id].t.length * 62 : 900);
+export const lasts = (id) => (own.has(id) ? own.get(id).duration * 1000 : index && index[id] ? index[id][2] : words && words[id] ? 500 + words[id].t.length * 62 : 900);
 
 /** So long one counted thing takes: until the whole word has been heard. "Six" without its end is no number. */
 export const counted = (n) => Math.max(450, lasts(`n${n}`));

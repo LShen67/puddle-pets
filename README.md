@@ -46,11 +46,15 @@ Two to four right answers in a row, each at the first try, lead to the next stag
 
 ## For grown-ups
 
-Hold the small lock for two seconds. There is a button to test the sound, the child's name for the sign on the house, how far the sums may go, a chart of all 45 sums to ten (known well, getting there, still hard), the last seven days, nap time, voice and sounds.
+Hold the small lock for two seconds. There are recordings of your own voice (see below), a button to test the sound, the child's name for the sign on the house, how far the sums may go, a chart of all 45 sums to ten (known well, getting there, still hard), the last seven days, nap time, voice and sounds.
 
 Small fingers soon find the way out of an app. [Guided Access](https://support.apple.com/en-gb/111795) keeps an iPad or iPhone to one app, [app pinning](https://support.google.com/android/answer/9455138?hl=en-GB) an Android phone.
 
 Everything stays on the device, in the browser's own storage. There is no account, no advertising, nothing to buy, and nothing is sent anywhere, unless a grown-up switches on sync. Clearing the browser's data clears the pets as well.
+
+## Your own voice
+
+A grown-up can record up to four sentences of five seconds each, such as "Well done!" with the child's name. One of them is heard after about every third right answer, and always after the fifth. A new one comes first. `voices.js` cuts off the silence and makes it as loud as the storyteller. The recordings are kept in the browser's own database on that device. They are never sent anywhere, and sync leaves them out.
 
 ## The same pet on two devices
 
@@ -77,6 +81,7 @@ Plain JavaScript modules, no build step.
 | `play.js` | One sum: the four places, the question, the shows |
 | `home.js` | The cover, choosing a pet, its home, the bath, the shop, paying, the party |
 | `grown.js` | The page for grown-ups |
+| `voices.js` | The family's own voices: recording them, and keeping them |
 | `sync.js`, `merge.js` | The same pet on two devices: the exchange with GitHub, and putting two copies together |
 | `vendor/qrcode.js` | Draws the code for the other device: QR Code Generator by Kazuhiko Arase, MIT licence |
 | `animals.js`, `props.js`, `scenes.js` | All the drawings |

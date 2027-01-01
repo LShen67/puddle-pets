@@ -4,8 +4,9 @@ import { make } from './stage.js';
 import { ICON } from './props.js';
 import { asleep, fresh, wakeUp } from './state.js';
 import { within } from './sums.js';
-import { APPLE, tryOut } from './audio.js';
+import { APPLE, hearOwn, newOwn, setOwn, tryOut } from './audio.js';
 import { keyPage } from './sync.js';
+import { add, kept, MOST, record, remove, removeAll } from './voices.js';
 import qrcode from './vendor/qrcode.js';
 
 const $ = (id) => document.getElementById(id);
@@ -87,23 +88,27 @@ export function grownUps(app, invited = '') {
     });
     $('g-wake').addEventListener('click', () => { wakeUp(app.state); app.save(); draw(); });
     $('g-reset').addEventListener('click', () => {
-      if (!sure) { sure = Date.now(); $('g-reset').textContent = `Really? Pets, coins, the name and all settings go${app.sync.isOn() ? ', on every device' : ''}. Tap again`; return; }
+      if (!sure) { sure = Date.now(); $('g-reset').textContent = `Really? Pets, coins, the name and all settings go${app.sync.isOn() ? ', on every device' : ''}${takes ? `, and your ${takes === 1 ? 'recording' : 'recordings'} on this one` : ''}. Tap again`; return; }
       if (Date.now() - sure < 1000) return;            // a double tap is not an answer: nobody has read the question yet
       app.reset(fresh());
+      if (takes) removeAll().then(() => showTakes(), () => {});
       before = null; remember();
       draw();
       $('g-reset').textContent = app.sync.isOn() ? 'Done. The other device follows when it is open' : 'Done. Everything is new';
     });
     d.addEventListener('click', (ev) => { if (ev.target === d) d.close(); });
-    d.addEventListener('close', () => { $('g-key').value = ''; $('g-qr').hidden = true; $('g-code').replaceChildren(); $('g-heard').textContent = ''; app.back(); });
+    d.addEventListener('close', () => { $('g-key').value = ''; $('g-qr').hidden = true; $('g-code').replaceChildren(); $('g-heard').textContent = ''; if (taking) taking.cancel(); app.back(); });
     syncing(app, draw);
     hearing();
+    recording();
   }
   app.hold();
   draw();
   if (!d.open) d.showModal();            // (a link from the other device can come while it is open)
   d.scrollTop = 0;
   drawSync(app, invited);
+  $('g-mine-say').textContent = '';
+  showTakes().catch(() => {});
   return state;
 }
 
@@ -114,6 +119,42 @@ function hearing() {
     const runs = await tryOut();
     $('g-heard').textContent = `${runs ? 'You should have heard a tune, and now "Hello!". If not, turn the volume up' : 'This device does not let the app make a sound at the moment. Close the app completely and open it again. Also turn the volume up'}${APPLE ? ' and switch off silent mode. With version 26.0 or 26.1, apps on the Home Screen of an iPad or iPhone lose their sound after the first time: update it in Settings, General, Software Update. Until then, play in Safari.' : '.'}`;
   });
+}
+
+// ---- the family's own voices ----
+let takes = 0;                           // how many there are
+let taking = null;                       // the one that is being recorded
+async function showTakes() {
+  const list = await kept();
+  setOwn(list);
+  takes = list.length;
+  $('g-record').hidden = takes >= MOST && !taking;
+  $('g-takes').replaceChildren(...list.map(({ id, seconds }, i) => {
+    const hear = make('button', { type: 'button', 'aria-label': `Listen to recording ${i + 1}` }, `▶ Recording ${i + 1} <small>${Math.max(1, Math.round(seconds))} s</small>`);
+    const gone = make('button.gone', { type: 'button', 'aria-label': `Delete recording ${i + 1}` }, '×');
+    hear.addEventListener('click', () => hearOwn(id));
+    gone.addEventListener('click', () => { if (!gone.dataset.sure) { gone.dataset.sure = '1'; gone.textContent = 'Delete?'; return; } remove(id).then(showTakes, () => {}); });
+    return make('div.take', {}, [hear, gone]);
+  }));
+}
+function recording() {
+  const b = $('g-record');
+  const say = (text) => { $('g-mine-say').textContent = text; };
+  b.addEventListener('click', async () => {
+    if (taking) { taking.stop(); return; }
+    say('Waiting for the microphone. If you are asked, allow it.');
+    const mine = taking = record((s) => { b.textContent = `Stop (${s})`; b.classList.add('on'); say('Speak now: "Well done!"'); });
+    try {
+      const pcm = await mine.sound;
+      if (!pcm) { if ($('grown').open) say('Nothing was heard. Hold the device closer, and try again.'); } else { newOwn(await add(pcm)); say('Done. Tap ▶ to listen. It is heard after the next right answer, and then now and again.'); }
+    } catch (err) {
+      say(err.name === 'NotAllowedError' ? 'The microphone is not allowed for this app. Allow it in the settings of this device or browser, and try again.' : err.name === 'NotFoundError' ? 'No microphone was found.' : err.name === 'NotSupportedError' ? 'This browser cannot record.' : 'That did not work. Please try again.');
+    }
+    taking = null;
+    b.textContent = 'Record'; b.classList.remove('on');
+    await showTakes().catch(() => {});
+  });
+  document.addEventListener('visibilitychange', () => { if (document.hidden && taking) taking.cancel(); });
 }
 
 // ---- the same pet on two devices ----

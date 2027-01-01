@@ -32,7 +32,8 @@ const check = (name, ok, more) => {
   });
   await new Promise((ok) => { server.listen(0, ok); });
   const { port } = server.address();
-  const browser = await engine.launch();
+  // (Chromium has a pretend microphone for tests: it beeps)
+  const browser = await engine.launch(KIND === 'chromium' ? { args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] } : {});
 
   async function run(name, device, state, fn, { host = '127.0.0.1', hurry = 5, reduced = false } = {}) {
     if (process.env.ONLY && !name.includes(process.env.ONLY)) return;
@@ -51,7 +52,7 @@ const check = (name, ok, more) => {
       await page.waitForFunction(() => window.pets);
       await fn(page, context);
       check(`${name}: no errors`, !errors.length, errors.join(' | '));
-      const silent = (await page.evaluate(() => window.petsHeard || [])).filter((id) => !LINES[id]);
+      const silent = (await page.evaluate(() => window.petsHeard || [])).filter((id) => !LINES[id] && !/^own\.\d+$/.test(id));
       if (silent.length) check(`${name}: all that is said can be heard`, false, silent.join());
     } catch (e) { check(`${name} came to a stop: ${e.message.split('\n')[0]}`, false, errors.join(' | ')); }
     await context.close();
@@ -475,6 +476,25 @@ const check = (name, ok, more) => {
         check('a grown-up can test it, and reads what may be wrong', await page.evaluate(() => window.heard) > n && /silent mode/.test(await page.textContent('#g-heard')) === (kind === 'iPad')); await page.click('#grown .ok'); await page.waitForTimeout(100); check('and the message is gone afterwards', (await page.textContent('#g-heard')) === '');
       }, { hurry: 1 });
     },
+
+    'your own voice': () => run('your own voice', PHONE, HOME(), async (page) => {
+      if (KIND !== 'chromium') return;
+      await page.addInitScript(() => { window.played = []; window.mics = []; const start = AudioBufferSourceNode.prototype.start; AudioBufferSourceNode.prototype.start = function (...x) { if (!this.loop) window.played.push([window.petsHeard[window.petsHeard.length - 1], Math.round(this.buffer.duration * 1000), Math.max(...this.buffer.getChannelData(0))]); return start.apply(this, x); }; const real = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices); navigator.mediaDevices.getUserMedia = async (...x) => { if (window.refuse) throw new DOMException('no', 'NotAllowedError'); const s = await real(...x); window.mics.push(...s.getTracks()); return s; }; });
+      await page.reload(); await page.waitForFunction(() => window.pets); await enter(page);
+      const live = () => page.evaluate(() => window.mics.filter((t) => t.readyState === 'live').length);
+      const take = async (ms) => { await page.click('#g-record'); await page.waitForFunction(() => /Stop/.test(document.getElementById('g-record').textContent)); await page.waitForTimeout(ms); await page.click('#g-record'); await page.waitForFunction(() => /Done|Nothing|did not/.test(document.getElementById('g-mine-say').textContent), null, { timeout: 8000 }); };
+      await hold(page); await page.evaluate(() => { window.refuse = true; }); await page.click('#g-record'); await page.waitForFunction(() => /not allowed/.test(document.getElementById('g-mine-say').textContent)); check('without the microphone it says what to do', await page.textContent('#g-record') === 'Record'); await page.evaluate(() => { window.refuse = false; });
+      await take(1700); await page.waitForSelector('.take'); check('a recording is kept, and the microphone is off again', await page.locator('.take').count() === 1 && await live() === 0, await page.textContent('#g-takes'));
+      await page.evaluate(() => { window.played.length = 0; }); await page.click('.take button'); await page.waitForFunction(() => window.played.length); let p = await page.evaluate(() => window.played[0]); check('one can listen to it', /^own/.test(p[0]) && p[1] > 150 && p[1] < 2000 && p[2] > 0.1, p.join());
+      await page.click('#g-record'); await page.waitForFunction(() => /Stop/.test(document.getElementById('g-record').textContent)); await page.click('#grown .ok'); await page.waitForTimeout(500); check('closing the page in the middle switches the microphone off, and keeps nothing', await live() === 0);
+      const right = async (k) => { await page.evaluate((i) => { const a = window.pets.app; window.petsHeard.length = 0; a.going = { themes: Array(5).fill('puddle'), k: i, coins: 0, sum: { a: 2, b: 1, total: 3, choices: [2, 3, 4] } }; a.sum(); }, k); await everybodyIn(page); await page.waitForFunction(() => window.pets.app.now.asking); await press(page, '.card[data-n="3"]'); await page.waitForFunction(() => document.querySelector('.coinfly'), null, { timeout: 15000 }); return (await heard(page)).join(' '); };
+      const h = await right(1); check('the next right answer brings it, after the sentence', /f2_1 own\.\d+ win\.puddle/.test(h), h.slice(-60));
+      await page.evaluate(() => { Math.random = () => 0.9; }); check('not after every one', !/own/.test(await right(2))); check('but always after the fifth', /own/.test(await right(4)));
+      await page.reload(); await page.waitForFunction(() => window.pets); await enter(page); await page.evaluate(() => { Math.random = () => 0.9; }); check('it is still there the next day', /own/.test(await right(4)));
+      check('and nobody else gets it', !/own\.|voices/.test(await page.evaluate(() => localStorage.getItem('puddle-pets'))));
+      await page.evaluate(() => window.pets.app.home(false)); await page.waitForTimeout(150); await hold(page); await page.waitForSelector('.take'); await page.click('.take .gone'); check('deleting asks first', await page.locator('.take').count() === 1); await page.click('.take .gone'); await page.waitForFunction(() => !document.querySelector('.take')); check('then it is gone', true);
+      await take(1500); await page.click('#g-reset'); check('starting over says that it goes as well', /your recording on this one/.test(await page.textContent('#g-reset')), await page.textContent('#g-reset')); await page.waitForTimeout(1050); await page.click('#g-reset'); await page.waitForFunction(() => !document.querySelector('.take')); check('and it does', true);
+    }, { hurry: 5 }),
 
     'under the camera': () => run('under the camera', PHONE, HOME(), async (page, context) => {
       if (KIND !== 'chromium') return;

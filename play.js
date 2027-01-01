@@ -2,7 +2,7 @@
 // adding with a finger: each friend that is tapped goes in, and is counted aloud.
 
 import { Scene, animate, bounce, burst, confetti, fly, make, mudOnScreen, nobody, onTap, popIn, still, wobble } from './stage.js';
-import { cheerLasts, counted, lasts, play, say, soon } from './audio.js';
+import { cheerLasts, counted, family, lasts, play, say, soon } from './audio.js';
 import { animal, ANIMALS } from './animals.js';
 import { apple, coin, ICON, star } from './props.js';
 import { canopy, flame, GOAL, PLACE, trunk } from './scenes.js';
@@ -444,6 +444,9 @@ export class Sum {
       dance(...this.seats.map((s) => s.firstElementChild));
       await scene.wait(450);
     }
+    // and sometimes somebody of the family says "Well done!"; after the fifth sum always
+    const voice = family(this.done === 4);
+    if (voice) { bounce(fact); await scene.say(voice); await scene.wait(150); }
     await this[this.theme]();
     await this.reward(tellCoin);
   }
