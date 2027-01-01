@@ -46,6 +46,8 @@ Two to four right answers in a row, each at the first try, lead to the next stag
 
 Hold the small lock for two seconds. There is the child's name for the sign on the house, how far the sums may go, a chart of all 45 sums to ten (known well, getting there, still hard), the last seven days, nap time, voice and sounds.
 
+Small fingers soon find the way out of an app. [Guided Access](https://support.apple.com/en-gb/111795) keeps an iPad or iPhone to one app, [app pinning](https://support.google.com/android/answer/9455138?hl=en-GB) an Android phone.
+
 Everything stays on the device, in the browser's own storage. There is no account, no advertising, nothing to buy, and nothing is sent anywhere. Clearing the browser's data clears the pets as well.
 
 ## The voice
