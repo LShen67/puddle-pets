@@ -64,6 +64,7 @@ export function grownUps(app) {
     d.dataset.ready = '1';
     $('g-name').addEventListener('input', () => { app.state.set.name = $('g-name').value.trim(); app.save(); });
     d.addEventListener('change', (ev) => {
+      if (ev.target.id === 'g-name') return;             // kept while typing. And Safari loses the next tap when the page is drawn anew under the finger
       const s = app.state;
       if (ev.target.name === 'g-upto') { s.set.upto = ev.target.value === 'grow' ? 'grow' : +ev.target.value; const was = s.stage; s.stage = within(s.stage, s.set.upto); if (was !== s.stage) { s.run = 0; s.slips = 0; app.forget(); } }
       if (ev.target.name === 'g-nap') s.set.nap = +ev.target.value;

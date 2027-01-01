@@ -221,7 +221,7 @@ export class Sum {
         for (const x of now) { waiting.delete(x); x.classList.add('going'); }
         play('tap');
         if (!this.help.together) animate(el, [{ transform: 'scale(1)' }, { transform: 'scale(1.1,.86)' }, { transform: 'scale(1)' }], 160);
-        for (const x of now) queue = queue.then(() => scene.on && go(x, +x.dataset.i, now.length > 1));
+        for (const x of now) queue = queue.then(() => scene.on && go(x, +x.dataset.i, this.help.together));
         queue.catch(() => {});
       });
       this.field.append(el);

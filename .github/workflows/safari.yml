@@ -10,7 +10,11 @@ jobs:
   webkit:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ['1/3', '2/3', '3/3']
     steps:
       - uses: actions/checkout@v4
       - run: mkdir -p ~/pw && cd ~/pw && npm init -y >/dev/null && npm i playwright@1.63.0 >/dev/null && npx playwright install --with-deps webkit >/dev/null
-      - run: NODE_PATH=~/pw/node_modules BROWSER=webkit node tests/browser.cjs
+      - run: NODE_PATH=~/pw/node_modules BROWSER=webkit AT_ONCE=2 PART=${{ matrix.part }} node tests/browser.cjs
