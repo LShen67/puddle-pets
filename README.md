@@ -34,7 +34,7 @@ Two to four right answers in a row, each at the first try, lead to the next stag
 - "The last number you say tells you how many there are" ([NCETM](https://www.ncetm.org.uk/classroom-resources/ey-cardinality-and-counting/)): that is why the numbers stay on the friends at first.
 - The Education Endowment Foundation advises [things to move and pictures of numbers](https://bso.bradford.gov.uk/userfiles/file/!Learning%20Support/EEF_Maths_EY_KS1_Summary_of_Recommendations.pdf) to develop understanding.
 - Small children need [targets of 2 cm by 2 cm](https://www.nngroup.com/articles/children-ux-physical-development/), and tap and drag easily on a touchscreen. Here a tap is always enough.
-- The World Health Organization advises [no more than an hour of sitting in front of a screen](https://www.who.int/news/item/24-04-2019-to-grow-up-healthy-children-need-to-sit-less-and-play-more) a day at three and four, and less is better. So after three rounds (about ten minutes) the pet falls asleep for half an hour. Grown-ups can change that, or wake it.
+- The World Health Organization advises [no more than an hour of sitting in front of a screen](https://www.who.int/news/item/24-04-2019-to-grow-up-healthy-children-need-to-sit-less-and-play-more) a day at three and four, and less is better. So after three rounds (five to ten minutes) the pet falls asleep for half an hour. Grown-ups can change that, or wake it.
 
 ## The pet
 
