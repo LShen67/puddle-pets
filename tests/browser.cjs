@@ -121,6 +121,7 @@ const check = (name, ok, more) => {
       for (let y = 0.04; y < 1; y += 0.09) for (let x = 0; x <= 1; x += 0.2) await hand.move([{ x: b.x + b.width * x, y: b.y + b.height * y }]);
       await hand.up();
       await page.waitForFunction(() => window.petsHeard.includes('clean'), null, { timeout: 9000 });
+      await page.waitForFunction(() => !document.querySelector('.mud'), null, { timeout: 5000 }).catch(() => {});         // the last spot fades away
       check('clean', (await state(page)).pets[0].muddy === false && await page.locator('.mud').count() === 0);
       await page.waitForSelector('.wish');
       await tap(page, '.wish');
