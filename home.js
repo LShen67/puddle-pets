@@ -185,8 +185,9 @@ export class Home extends Screen {
     const short = Math.min(W, H);
     const w = up ? Math.min(W * 0.62, (H * 0.43) / 1.35) : Math.min(W * 0.34, (H * 0.61) / 1.35);
     const foot = H * (up ? 0.762 : 0.95);
-    // upright, the teddy, the ball and the drum stand nearer than the pet, so they are in front of it, and can be tapped
-    Object.assign(this.buddy.style, { width: `${w}px`, height: `${w * 1.35}px`, left: `${W / 2 - w / 2}px`, top: `${foot - w * 1.35}px`, zIndex: up ? 76 : 78 });
+    // upright, the teddy, the ball and the drum stand nearer than the pet, so they are in front of it, and can be tapped.
+    // While it is washed the pet is in front of them all, or the drum would hide the soap
+    Object.assign(this.buddy.style, { width: `${w}px`, height: `${w * 1.35}px`, left: `${W / 2 - w / 2}px`, top: `${foot - w * 1.35}px`, zIndex: this.washing ? 97 : up ? 76 : 78 });
     const heads = this.field.querySelector('.others');         // one below the other, but never under the bubble: then a second column
     if (heads) heads.style.setProperty('--rows', Math.max(1, Math.floor((foot - w * 1.39 - heads.offsetTop + 6) / (heads.firstElementChild.offsetWidth + 6))));
     for (const b of this.garden.children) {
@@ -320,6 +321,7 @@ export class Home extends Screen {
   bath() {
     const { app, pet, scene } = this;
     this.washing = true;
+    this.place();
     const spots = MUD.map(([x, y, w]) => { const i = make('i.mud', { style: `left:${x}%;top:${y}%;width:${w}%` }, splash(some('#8A5A3C', '#96653F'))); this.buddy.append(i); return i; });
     const sponge = make('i.sponge', {}, soap());
     this.buddy.append(sponge);
@@ -341,6 +343,7 @@ export class Home extends Screen {
       }
       if (spots.every((m) => m.going)) {
         this.washing = false;
+        this.place();
         pet.muddy = false; app.save();
         this.quiet();
         scene.run(async () => { sponge.remove(); play('twinkle'); const a = this.buddy.querySelector('.animal'); a.classList.add('glad'); burst(scene, this.buddy.getBoundingClientRect(), { kind: 'ring', n: 16, size: 34, far: 170, up: 210, ms: 1300 }); await scene.say('clean'); a.classList.remove('glad'); await scene.wait(200); this.wish(); });

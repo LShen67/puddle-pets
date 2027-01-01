@@ -149,7 +149,7 @@ i { font-style: normal; }
 .card.yes { background: #D6F2C4; }
 .card.glow { animation: glow .8s ease-in-out infinite alternate; }
 @keyframes glow { from { transform: scale(1); } to { transform: scale(1.08); background: #FFF0A8; } }
-.fact { position: absolute; z-index: 24; left: 50%; top: calc(var(--bar) * 1.25); transform: translateX(-50%); display: flex; align-items: center; gap: .16em; padding: .1em .42em; font-size: clamp(54px, 15vmin, 120px); line-height: 1.1; background: var(--paper); border-radius: .36em; box-shadow: inset 0 0 0 .05em #fff, 0 .06em 0 #E3CFA4, 0 .14em .3em rgba(43, 35, 80, .35); white-space: nowrap; }
+.fact { position: absolute; z-index: 24; left: 50%; top: calc(var(--bar) * 1.25); translate: -50% 0; display: flex; align-items: center; gap: .16em; padding: .1em .42em; font-size: clamp(54px, 15vmin, 120px); line-height: 1.1; background: var(--paper); border-radius: .36em; box-shadow: inset 0 0 0 .05em #fff, 0 .06em 0 #E3CFA4, 0 .14em .3em rgba(43, 35, 80, .35); white-space: nowrap; }
 .fact b { font-weight: 800; display: block; }
 .fact i { font-size: .72em; opacity: .7; }
 .fact .a { color: var(--red); }

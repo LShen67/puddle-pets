@@ -147,6 +147,23 @@ const check = (name, ok, more) => {
       await page.evaluate(() => { window.pets.app.state.set.sounds = false; window.pets.app.heard(); }); check('none when the sounds are off, and the game goes on', await tune(1) === 0);
     }),
 
+    'nothing is covered': () => run('nothing is covered', PHONE, HOME({ stage: 4, own: ['ball', 'teddy', 'drum', 'pinwheel', 'slide'], pets: [{ kind: 'dragon', fed: 9, wear: {}, muddy: true }] }), async (page) => {
+      await enter(page);
+      for (const [width, height] of [[390, 844], [320, 568], [820, 1180], [1180, 820], [844, 390]]) {
+        await page.setViewportSize({ width, height }); await page.evaluate(() => window.pets.app.home(false)); await page.waitForSelector('.sponge'); await page.waitForTimeout(250);
+        const soap = await page.evaluate(() => { const s = document.querySelector('.sponge'); s.style.pointerEvents = 'auto'; const r = s.getBoundingClientRect(); const e = document.elementFromPoint(r.left + r.width / 2, r.top + r.height * 0.7); s.style.pointerEvents = ''; return !!e && s.contains(e); });
+        const bad = [];
+        for (const theme of ['bus', 'rocket', 'apples']) {
+          await put(page, theme, 6, 4); await everybodyIn(page); await page.waitForFunction(() => window.pets.app.now.asking); await press(page, '.card[data-n="10"]'); await page.waitForSelector('.fact'); if (theme === 'apples') await page.waitForSelector('.eater', { timeout: 15000 }); await still(page);
+          const over = await page.evaluate(() => { const f = document.querySelector('.fact').getBoundingClientRect(); const hit = [...document.querySelectorAll('.seat > span, .pilot, .sign, .home, .slots, .eater .e-glad, .eater .e-open')].filter((e) => { const b = e.getBoundingClientRect(); return b.width && b.left < f.right - 2 && b.right > f.left + 2 && b.top < f.bottom - 2 && b.bottom > f.top + 2; }).map((e) => e.className.baseVal || e.className || e.tagName); return hit.length || f.left < 0 || f.right > innerWidth ? `${hit.join()} ${Math.round(f.left)} ${Math.round(f.right)}` : ''; }); if (over) bad.push(`${theme}: ${over}`);
+        }
+        check(`${width}x${height}: the card with the sum covers nobody, and the soap is seen`, soap && !bad.length, `${soap ? '' : 'no soap '}${bad.join(' | ')}`);
+      }
+      await page.setViewportSize({ width: 390, height: 844 }); await put(page, 'puddle', 2, 1); await everybodyIn(page); await page.waitForFunction(() => window.pets.app.now.asking); await press(page, '.card[data-n="3"]'); await page.waitForSelector('.fact');
+      const at = await page.evaluate(() => new Promise((ok) => { const l = []; const f = () => { const e = document.querySelector('.fact'); if (!e || document.querySelector('.coinfly')) { ok([Math.min(...l), Math.max(...l)]); return; } const b = e.getBoundingClientRect(); l.push(Math.round(b.left + b.width / 2)); requestAnimationFrame(f); }; f(); }));
+      check('and it does not jump about when they dance', at[1] - at[0] < 3, at.join());
+    }, { hurry: 7 }),
+
     'wrong answers': () => run('wrong answers', PHONE, HOME({ stage: 2 }), async (page) => {
       await enter(page);
       await page.evaluate(() => window.pets.app.round());

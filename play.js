@@ -140,6 +140,31 @@ export class Sum {
       put(this.trunk, { x: c.x + c.w / 2 - c.w * 0.1, y: c.y + c.h * 0.75, w: c.w * 0.2, h: Math.max(c.h * 0.5, p.goal.y - c.y - c.h * 0.6) });
     }
     this.arrange();
+    this.aside();
+  }
+
+  /** Where the pet stands when it eats the apples: on a wide screen more to the right, so that the card has its place. */
+  eats() {
+    const { goal, area, bar, upright } = this.plan;
+    const s = Math.min(goal.w * 0.44, area.h * 0.44);
+    return { s, x: goal.x + goal.w * (upright ? 0.5 : 0.74) - s / 2, y: Math.max(bar, goal.y - s * 1.08) };
+  }
+
+  /** The card with the sum stays clear of what was counted, and of the pet: to the left of it on a wide screen, above it on an upright one. */
+  aside() {
+    const { fact, theme, plan: p } = this;
+    if (!fact) return;
+    fact.style.left = ''; fact.style.fontSize = '';
+    const size = parseFloat(getComputedStyle(fact).fontSize);
+    const { s, x, y } = this.eats();
+    if (p.upright) {
+      const low = theme === 'apples' ? y + s * 0.2 : theme === 'rocket' ? this.goal.querySelector('.pilot').getBoundingClientRect().top - this.field.getBoundingClientRect().top : Infinity;
+      fact.style.fontSize = `${size * Math.max(0.6, Math.min(1, (low - 4 - fact.offsetTop) / fact.offsetHeight))}px`;
+    } else if (theme === 'apples' || theme === 'rocket' || (theme === 'bus' && p.narrow)) {          // elsewhere it covers nothing
+      const end = theme === 'apples' ? x - s * 0.07 : p.goal.x;            // (the dragon's wings are wide)
+      fact.style.fontSize = `${size * Math.min(1, (end - 20) / fact.offsetWidth)}px`;
+      fact.style.left = `${end / 2}px`;
+    }
   }
 
   /** The things that wait to be tapped. */
@@ -393,6 +418,8 @@ export class Sum {
     this.home.disabled = true;
     const fact = make('div.fact', { role: 'img', 'aria-label': `${a} and ${b} makes ${total}` }, `<b class="a">${a}</b><i>+</i><b class="b">${b}</b><i>=</i><b class="c">${total}</b>`);
     this.field.append(fact);
+    this.fact = fact;
+    this.aside();
     [...fact.children].forEach((x, i) => popIn(x, i * 190));
     this.palButton.classList.add('glad');
     bounce(this.palButton);
@@ -411,9 +438,10 @@ export class Sum {
     confetti(scene, 26);
     if (play('cheer', this.done)) {
       const long = cheerLasts(this.done);
-      bounce(fact);
-      for (let at = 0, i = 0; at < long - 500; at += 130, i += 1) { bounce(this.seats[i % this.seats.length].firstElementChild, 300); await scene.wait(130); }
-      for (const s of this.seats) bounce(s.firstElementChild);
+      const dance = (...list) => { if (!still()) for (const el of list) bounce(el, 300); };            // with less movement they only listen
+      dance(fact);
+      for (let at = 0, i = 0; at < long - 500; at += 130, i += 1) { dance(this.seats[i % this.seats.length].firstElementChild); await scene.wait(130); }
+      dance(...this.seats.map((s) => s.firstElementChild));
       await scene.wait(450);
     }
     await this[this.theme]();
@@ -456,9 +484,9 @@ export class Sum {
   }
 
   async apples() {
-    const { scene, plan: p } = this;
-    const s = Math.min(p.goal.w * 0.44, p.area.h * 0.44);
-    const eater = make('div.eater', { style: `width:${s}px;left:${p.goal.x + p.goal.w / 2 - s / 2}px;top:${Math.max(p.bar, p.goal.y - s * 1.08)}px` }, this.pal.body);
+    const { scene } = this;
+    const { s, x, y } = this.eats();
+    const eater = make('div.eater', { style: `width:${s}px;left:${x}px;top:${y}px` }, this.pal.body);
     this.field.insertBefore(eater, this.goal);
     play('boing');
     await scene.wait(animate(eater, [{ transform: 'translateY(90%) scale(.8)' }, { transform: 'translateY(-6%)', offset: 0.7 }, { transform: 'none' }], 460, { ease: 'out' }));
