@@ -1,0 +1,352 @@
+// The whole game in a real browser. Needs Playwright with Chromium.
+// Run: node tests/browser.cjs        ONLY=<part of a name> runs some of it; BROWSER=webkit uses the engine of Safari and of every iPad
+'use strict';
+const KIND = process.env.BROWSER || 'chromium';
+const engine = require('playwright')[KIND];
+const fs = require('fs');
+const http = require('http');
+const path = require('path');
+
+const ROOT = path.join(__dirname, '..');
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.bin': 'application/octet-stream' };
+const PHONE = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true };
+const HOME = (more = {}) => ({ v: 1, coins: 6, stage: 1, sums: 20, rounds: 4, pets: [{ kind: 'piglet', fed: 2, wear: {}, muddy: false, wish: 'apple' }], set: { name: 'Sam', upto: 'grow', nap: 3, voice: true, sounds: true }, ...more });
+let failed = 0;
+const check = (name, ok, more) => {
+  if (!ok) failed += 1;
+  console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${more === undefined ? '' : `   [${String(more).slice(0, 260)}]`}`);
+};
+
+(async () => {
+  let up = true;
+  const server = http.createServer((q, r) => {
+    const file = path.join(ROOT, path.normalize(new URL(q.url, 'http://x').pathname).replace(/^\/puddle-pets\//, '/').replace(/\/$/, '/index.html'));
+    if (!up || !file.startsWith(ROOT) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) { r.writeHead(404); r.end(); return; }
+    r.writeHead(200, { 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream' });
+    r.end(fs.readFileSync(file));
+  });
+  await new Promise((ok) => { server.listen(0, ok); });
+  const { port } = server.address();
+  const browser = await engine.launch();
+
+  async function run(name, device, state, fn, { host = '127.0.0.1', hurry = 5, reduced = false } = {}) {
+    if (process.env.ONLY && !name.includes(process.env.ONLY)) return;
+    const context = await browser.newContext({ ...device, serviceWorkers: host === 'localhost' ? 'allow' : 'block', reducedMotion: reduced ? 'reduce' : 'no-preference' });
+    const page = await context.newPage();
+    page.setDefaultTimeout(9000);
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    page.on('console', (m) => { if (m.type() === 'error' && !/Failed to load/.test(m.text())) errors.push(m.text()); });
+    await page.addInitScript(([s, h]) => {
+      window.petsHeard = []; window.petsHurry = h;
+      if (s && !sessionStorage.getItem('seeded')) { sessionStorage.setItem('seeded', '1'); localStorage.setItem('puddle-pets', typeof s === 'string' ? s : JSON.stringify(s)); }
+    }, [state, hurry]);
+    try {
+      await page.goto(`http://${host}:${port}/${host === 'localhost' ? 'puddle-pets/' : ''}?test`);
+      await page.waitForFunction(() => window.pets);
+      await fn(page, context);
+      check(`${name}: no errors`, !errors.length, errors.join(' | '));
+    } catch (e) { check(`${name} came to a stop: ${e.message.split('\n')[0]}`, false, errors.join(' | ')); }
+    await context.close();
+  }
+  // what a child does, and what the app remembers
+  const state = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('puddle-pets') || 'null'));
+  const heard = (page) => page.evaluate(() => window.petsHeard);
+  const at = (page) => page.evaluate(() => (window.pets.app.now ? window.pets.app.now.constructor.name : 'none'));
+  const tap = async (page, sel, n = 0) => {
+    const b = await page.locator(sel).nth(n).boundingBox();
+    if (!b) throw new Error(`${sel} is not there`);
+    await page.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2);
+  };
+  const press = (page, sel, n = 0) => page.evaluate(([s, i]) => { const el = document.querySelectorAll(s)[i]; if (el) el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0, clientX: el.getBoundingClientRect().x + 5, clientY: el.getBoundingClientRect().y + 5 })); return !!el; }, [sel, n]);
+  const enter = async (page) => { await tap(page, '.title .go'); await page.waitForFunction(() => window.pets.app.now && window.pets.app.now.constructor.name !== 'Title'); };
+  /** Plays one sum; wrong: so many wrong cards first. -> the sum */
+  async function sum(page, wrong = 0) {
+    await page.waitForSelector('.sum .thing', { state: 'attached' });
+    const s = await page.evaluate(() => ({ ...window.pets.app.going.sum, theme: window.pets.app.going.themes[window.pets.app.going.k] }));
+    for (let i = 0; i < 60 && !(await page.locator('.card').count()); i += 1) { await press(page, '.thing:not(.going)'); await page.waitForTimeout(40); }
+    await page.waitForSelector('.card');
+    s.seats = await page.locator('.seat').count();
+    for (let i = 0; i < wrong; i += 1) {
+      const other = s.choices.filter((n) => n !== s.total)[i];
+      await page.waitForFunction(() => window.pets.app.now.asking && !window.pets.app.now.busy, null, { timeout: 15000 });
+      await press(page, `.card[data-n="${other}"]`);
+      await page.waitForTimeout(60);
+    }
+    await page.waitForFunction(() => window.pets.app.now.asking && !window.pets.app.now.busy, null, { timeout: 15000 });
+    await press(page, `.card[data-n="${s.total}"]`);
+    return s;
+  }
+  const five = async (page) => { const all = []; for (let i = 0; i < 5; i += 1) { await page.waitForFunction((k) => window.pets.app.now && window.pets.app.now.constructor.name === 'Sum' && window.pets.app.going && window.pets.app.going.k === k && window.pets.app.going.sum && window.pets.app.now.done === k, i, { timeout: 20000 }); all.push(await sum(page)); } return all; };
+  const pour = async (page) => { await page.waitForSelector('.pour .coinb'); const n = await page.locator('.pour .coinb').count(); for (let i = 0; i < n; i += 1) { await press(page, '.pour .coinb', i); await page.waitForTimeout(25); } };
+
+  const all = {
+    'the first visit': () => run('the first visit', PHONE, null, async (page) => {
+      await page.fill('.ask input', 'Sam');
+      check('the name is kept on the device', (await state(page)).set.name === 'Sam');
+      await enter(page);
+      check('first a pet is chosen', await at(page) === 'Who' && await page.locator('.pick').count() === 6);
+      check('there is no going on without one', await page.isHidden('.yes'));
+      await page.waitForTimeout(350); await tap(page, '.pick', 3); await page.waitForTimeout(60); await tap(page, '.pick', 1); await page.waitForTimeout(400);
+      check('each says what it is', (await heard(page)).includes('a.bunny') && (await heard(page)).includes('a.puppy'));
+      await tap(page, '.yes');
+      await page.waitForFunction(() => window.pets.app.now.constructor.name === 'Sum');
+      const s = await five(page);
+      check('five sums, the first in the puddle, all small', s[0].theme === 'puddle' && s.every((x) => x.total <= 5 && x.seats === x.total), s.map((x) => `${x.theme} ${x.a}+${x.b}`).join(', '));
+      check('all four places are seen', new Set(s.map((x) => x.theme)).size === 4);
+      const h = await heard(page);
+      check('everyone is counted aloud, and the sum is told', h.includes(`n${s[0].total}`) && h.includes(`f${s[0].a}_${s[0].b}`) && h.includes('q.puddle'));
+      await page.waitForFunction(() => window.pets.app.now.constructor.name === 'Party', null, { timeout: 20000 });
+      const k = await state(page);
+      check('the puppy is theirs, with two coins as a present', k.pets.length === 1 && k.pets[0].kind === 'puppy' && k.coins === 2 && k.chosen === '', JSON.stringify(k.pets));
+      await pour(page);                  // five coins for the basket
+      await page.waitForFunction(() => window.petsHeard.includes('mine'), null, { timeout: 15000 });
+      await page.waitForSelector('.bigbank'); await pour(page);          // and the two
+      await page.waitForFunction(() => window.pets.app.now.constructor.name === 'Home', null, { timeout: 15000 });
+      check('it came home muddy, and is rubbed clean', k.pets[0].muddy && await page.locator('.mud').count() === 7);
+      const b = await page.locator('.buddy').boundingBox();
+      const hand = await fingers(page);
+      await hand.down([{ x: b.x + 10, y: b.y + 20 }]);
+      for (let y = 0.04; y < 1; y += 0.09) for (let x = 0; x <= 1; x += 0.2) await hand.move([{ x: b.x + b.width * x, y: b.y + b.height * y }]);
+      await hand.up();
+      await page.waitForFunction(() => window.petsHeard.includes('clean'), null, { timeout: 9000 });
+      check('clean', (await state(page)).pets[0].muddy === false && await page.locator('.mud').count() === 0);
+      await page.waitForSelector('.wish');
+      await tap(page, '.wish');
+      await page.waitForFunction(() => window.pets.app.now.constructor.name === 'Pay');
+      check('an apple costs one coin', await page.locator('.pay .slots i').count() === 1 && await page.locator('.purse .coinb').count() === 2);
+      await page.waitForTimeout(150); await tap(page, '.purse .coinb');
+      await page.waitForFunction(() => window.petsHeard.some((x) => /^yum/.test(x)), null, { timeout: 9000 });
+      const e = await state(page);
+      check('it is paid, and eaten', e.coins === 1 && e.pets[0].fed === 1 && e.pets[0].wish === '');
+    }),
+
+    'the recordings': () => run('the recordings', PHONE, HOME(), async (page) => {
+      await page.evaluate(() => { window.played = []; const start = AudioBufferSourceNode.prototype.start; AudioBufferSourceNode.prototype.start = function (...x) { if (!this.loop) window.played.push(Math.round(this.buffer.duration * 1000)); return start.apply(this, x); }; });
+      await enter(page); await page.waitForTimeout(300); await page.evaluate(() => window.pets.app.now.end());      // nobody else talks now
+      const got = await page.evaluate(async () => { const A = await import('./audio.js'); const index = await (await fetch('voice/index.json')).json(); const out = []; for (const id of ['n7', 'f4_3', 'q.bus', 'want.cake', 'noise.dino']) { window.played.length = 0; A.say(id); for (let i = 0; i < 40 && !window.played.length; i += 1) await new Promise((ok) => { setTimeout(ok, 25); }); out.push([id, window.played[0], index[id][2]]); } return out; });
+      check('each sentence sounds, in its full length', got.every(([, a, b]) => a && Math.abs(a - b) < 120), JSON.stringify(got));
+    }, { hurry: 1 }),
+
+    'wrong answers': () => run('wrong answers', PHONE, HOME({ stage: 2 }), async (page) => {
+      await enter(page);
+      await page.evaluate(() => window.pets.app.round());
+      const s = await sum(page, 2);
+      const h = (await heard(page)).join(' ');
+      const wrong = s.choices.filter((n) => n !== s.total);
+      check('a wrong card is named, they are counted together, and the number is asked for', h.includes(`is${wrong[0]} together n1`) && h.includes(`find${s.total}`), h.slice(-200));
+      await page.waitForFunction(() => window.pets.app.now.done === 1, null, { timeout: 15000 });
+      const k = await state(page);
+      check('there is a coin all the same', k.coins === 7);
+      check('and the sum is marked to come back', k.seen[`${s.a}+${s.b}`].due === true && k.slips === 1);
+      await sum(page, 1); await page.waitForFunction(() => window.pets.app.now.done === 2, null, { timeout: 15000 });
+      check('two in a row: it gets easier', (await state(page)).stage === 1);
+    }),
+
+    'counting again': () => run('counting again', PHONE, HOME({ stage: 5 }), async (page) => {
+      await enter(page); await page.evaluate(() => window.pets.app.round());
+      for (let i = 0; i < 60 && !(await page.locator('.card').count()); i += 1) { await press(page, '.thing:not(.going)'); await page.waitForTimeout(40); }
+      await page.waitForFunction(() => window.pets.app.now.asking);
+      check('at this stage the numbers go when the question comes', await page.locator('.seat.told').count() === 0);
+      const n = await page.locator('.seat').count();
+      for (let i = n - 1; i >= 0; i -= 1) await press(page, '.seat', i);
+      check('tapped in any order, they are counted 1, 2, 3 …', (await page.locator('.seat .tag').allTextContents()).map(Number).join() === Array.from({ length: n }, (_, i) => n - i).join());
+      await press(page, '.seat', 0);
+      check('and once more from the start', await page.locator('.seat.told').count() === 1 && await page.locator('.seat .tag').first().textContent() === '1');
+    }),
+
+    'all at once': () => run('all at once', PHONE, HOME({ stage: 6 }), async (page) => {
+      await enter(page); await page.evaluate(() => { window.pets.app.round(); });
+      const a = await page.evaluate(() => window.pets.app.going.sum.a);
+      await page.waitForSelector('.thing', { state: 'attached' }); await press(page, '.thing');
+      await page.waitForFunction((k) => document.querySelectorAll('.seat:not(.hide)').length >= k, a);
+      check('at the last stage one tap moves the whole group, and nobody counts', !(await heard(page)).some((x) => /^n\d/.test(x)));
+      const s = await sum(page); check('the cards have no dots', s.total <= 10 && await page.locator('.cards.dotted').count() === 0);
+    }),
+
+    'bedtime': () => run('bedtime', PHONE, HOME({ go: 2, goAt: Date.now(), coins: 17 }), async (page) => {
+      await enter(page); await page.evaluate(() => window.pets.app.round());
+      await five(page);
+      await page.waitForFunction(() => window.pets.app.now.constructor.name === 'Party', null, { timeout: 20000 });
+      check('the bank is full at twenty', (await state(page)).coins === 20);
+      await pour(page);
+      await page.waitForFunction(() => window.pets.app.now.constructor.name === 'Home', null, { timeout: 15000 });
+      await page.waitForTimeout(200);
+      check('after three rounds the pet sleeps', await page.locator('.asleep .shut').count() === 1 && (await heard(page)).includes('sleepy') && await page.locator('.go').count() === 0);
+      await page.evaluate(() => window.pets.app.round()); check('no sums now', await at(page) === 'Home');
+      await page.evaluate(() => window.pets.app.shop()); check('and no shop', await at(page) === 'Home');
+      await page.waitForTimeout(1700); await tap(page, '.moon'); check('shh', (await heard(page)).includes('shh'));
+      await page.reload(); await page.waitForFunction(() => window.pets); await enter(page); check('closing the page does not wake it', await page.locator('.asleep').count() === 1);
+      await hold(page); await page.click('#g-wake'); await page.click('#grown .ok'); await page.waitForTimeout(200);
+      check('a grown-up can wake it', await page.locator('.asleep').count() === 0 && await page.locator('.go').count() === 1);
+    }),
+
+    'the nap ends': () => run('the nap ends', PHONE, HOME({ nap: Date.now() + 5500 }), async (page) => {
+      await enter(page); check('asleep', await page.locator('.asleep').count() === 1);
+      await page.waitForFunction(() => window.petsHeard.includes('morning'), null, { timeout: 12000 }); check('good morning', await page.locator('.home .go').count() === 1);
+    }),
+
+    'the shop': () => run('the shop', PHONE, HOME({ coins: 8 }), async (page) => {
+      await enter(page); await tap(page, '.shopping'); await page.waitForFunction(() => window.pets.app.now.constructor.name === 'Shop');
+      for (const [i, n] of [[0, 4], [1, 4], [2, 6], [3, 4], [4, 5]]) { await tap(page, '.tab', i); check(`shelf ${i + 1}`, await page.locator('.ware').count() === n); }
+      await page.waitForTimeout(150); await tap(page, '.ware', 0); await page.waitForTimeout(500);
+      check('a pet costs ten: two coins are missing, and it says so', (await heard(page)).includes('need2') && await page.locator('.missing').count() === 2 && await at(page) === 'Shop');
+      await tap(page, '.tab', 2); await page.waitForTimeout(150); await tap(page, '.ware', 5);
+      await page.waitForFunction(() => window.pets.app.now.constructor.name === 'Pay');
+      await tap(page, '.pay .home'); await page.waitForFunction(() => window.pets.app.now.constructor.name === 'Shop'); check('going back costs nothing', (await state(page)).coins === 8 && await page.locator('.tab.on').getAttribute('data-shelf') === 'wear');
+      await page.waitForTimeout(150); await tap(page, '.ware', 5); await page.waitForFunction(() => window.pets.app.now.constructor.name === 'Pay'); await page.waitForTimeout(150);
+      for (let i = 0; i < 8; i += 1) await press(page, '.purse .coinb', i);
+      await page.waitForFunction(() => window.pets.app.now.constructor.name === 'Home', null, { timeout: 15000 });
+      const k = await state(page);
+      check('six coins for a crown, however many are tapped', k.coins === 2 && k.pets[0].wear.hat === 'crown' && k.own.join() === 'crown');
+      const h = await heard(page); check('each coin is counted', ['n1', 'n6'].every((x) => h.includes(x)) && !h.slice(h.indexOf('pay6')).includes('n7'));
+      check('and it is on the head', await page.locator('.buddy .hat').count() === 1);
+      await page.evaluate(() => window.pets.app.shop('wear')); await page.waitForTimeout(150); await tap(page, '.ware', 5); check('it can be taken off', (await state(page)).pets[0].wear.hat === undefined && await page.locator('.customer .hat').count() === 0);
+      await tap(page, '.ware', 5); check('and put on again', await page.locator('.customer .hat').count() === 1);
+    }),
+
+    'a second pet': () => run('a second pet', PHONE, HOME({ coins: 20, own: ['ball', 'drum', 'pinwheel'] }), async (page) => {
+      await enter(page); await page.evaluate(() => window.pets.app.pay('dino', 'shop')); await page.waitForTimeout(250);
+      for (let i = 0; i < 10; i += 1) await press(page, '.purse .coinb', i);
+      await page.waitForFunction(() => window.petsHeard.includes('mine'), null, { timeout: 15000 });
+      check('the dinosaur comes out of its basket', await page.locator('.buddy .dino').count() === 1 && await page.locator('.others > .head').count() === 2);
+      await tap(page, '.others > .head', 0); await page.waitForTimeout(200); check('the piglet is still there', await page.locator('.buddy .piglet').count() === 1 && (await state(page)).at === 0);
+      await tap(page, '.extra.drum'); await tap(page, '.extra.ball'); await tap(page, '.extra.pinwheel'); check('toys can be played with', (await heard(page)).includes('i.drum') && (await heard(page)).includes('i.pinwheel'));
+      await tap(page, '.buddy .body'); check('and the pet stroked', await page.locator('.buddy .glad').count() === 1);
+    }),
+
+    'grown-ups': () => run('grown-ups', PHONE, HOME({ seen: { '1+1': { n: 3, ok: 3, due: false }, '4+1': { n: 2, ok: 0, due: true } } }), async (page) => {
+      await tap(page, '.lock'); await page.waitForTimeout(250); check('a tap on the lock opens nothing', !(await page.evaluate(() => document.getElementById('grown').open)));
+      await hold(page);
+      check('holding it does', await page.evaluate(() => document.getElementById('grown').open));
+      check('the game stands still meanwhile', await at(page) === 'none');
+      check('how it is going', await page.locator('#g-chart .k3').count() === 1 && await page.locator('#g-chart .k1').count() === 1 && await page.locator('#g-chart .k0').count() === 43, await page.textContent('#g-sums'));
+      await page.click('[name="g-upto"][value="10"]'); check('sums to ten at once', (await state(page)).stage === 4);
+      await page.click('[name="g-upto"][value="5"]'); check('or to five only', (await state(page)).stage === 2);
+      await page.click('#g-voice'); check('the voice can be off', (await state(page)).set.voice === false);
+      await page.fill('#g-name', '<b>Sam</b> & "Co"'); await page.click('#g-reset'); check('starting over asks first', (await state(page)).pets.length === 1 && /Really/.test(await page.textContent('#g-reset')));
+      await page.click('#grown .ok'); await page.waitForTimeout(200); check('the name is on the house, as plain text', (await page.textContent('.place text')).includes('Sam') && await page.locator('.place text b').count() === 0);
+      await hold(page); await page.click('#g-reset'); await page.click('#g-reset'); const k = await state(page); check('then everything is new, but not the settings', !k.pets.length && k.coins === 0 && k.set.name.includes('Sam') && k.set.upto === 5); await page.click('.closer'); await page.waitForTimeout(150); check('and it begins with the cover', await at(page) === 'Title');
+    }),
+
+    'closing in the middle': () => run('closing in the middle', PHONE, HOME({ pets: [], chosen: 'kitten', won: 0, sums: 0, coins: 0 }), async (page) => {
+      await enter(page); await sum(page); await page.waitForFunction(() => window.pets.app.now.done === 1, null, { timeout: 15000 }); await sum(page);
+      await page.waitForTimeout(80); await page.reload(); await page.waitForFunction(() => window.pets);      // during the show
+      check('two coins are kept', (await state(page)).won === 2);
+      await enter(page); await page.waitForSelector('.sum'); check('it goes on with the third', await page.locator('.bar .got').count() === 2 && await page.locator('.pal .kitten').count() === 1);
+      await tap(page, '.sum .home'); await page.waitForTimeout(120); check('one stray tap on the house does not lead away', await at(page) === 'Sum'); await tap(page, '.sum .home'); await page.waitForTimeout(150); check('without a pet the house button leads to the cover', await at(page) === 'Title');
+    }),
+
+    'a helping hand': () => run('a helping hand', PHONE, HOME({ sums: 0, stage: 0 }), async (page) => {
+      await enter(page); await page.evaluate(() => window.pets.app.round());
+      await page.waitForSelector('.hand', { timeout: 9000 }); check('who waits is shown what to tap', (await heard(page)).includes('tap.friends'));
+      await press(page, '.thing'); await page.waitForTimeout(60); check('and the hand goes', await page.locator('.hand').count() === 0);
+      for (let i = 0; i < 60 && !(await page.locator('.card').count()); i += 1) { await press(page, '.thing:not(.going)'); await page.waitForTimeout(40); }
+      await page.waitForFunction(() => window.petsHeard.filter((x) => x.startsWith('q.')).length >= 2, null, { timeout: 15000 }); check('the question is asked again', true);
+      await page.waitForFunction(() => window.petsHeard.includes('together'), null, { timeout: 15000 }); check('and then they are counted aloud, without a slip', (await state(page)).slips !== 1);
+    }, { hurry: 3 }),
+
+    'turning the phone': () => run('turning the phone', PHONE, HOME({ stage: 4 }), async (page) => {
+      await enter(page); await page.evaluate(() => window.pets.app.round()); await page.waitForTimeout(400); await press(page, '.thing'); await page.waitForTimeout(200);
+      await page.setViewportSize({ width: 844, height: 390 }); await page.waitForTimeout(300);
+      check('everything finds its new place', await inside(page, '.thing, .goal > svg, .bar button'), await outside(page, '.thing, .goal > svg, .bar button'));
+      await sum(page); check('and the sum goes on', true);
+    }),
+
+    'damaged memory': () => run('damaged memory', PHONE, '{"pets":[{"kind":"puppy","wear":7}],"coins":"many"', async (page) => { await enter(page); check('it starts as new', await at(page) === 'Who'); }),
+
+    'calm': () => run('calm', PHONE, HOME({ stage: 1 }), async (page) => { await enter(page); await page.evaluate(() => window.pets.app.round()); await sum(page); await page.waitForFunction(() => window.pets.app.now.done === 1, null, { timeout: 15000 }); check('with less movement it works as well', await page.locator('.bit').count() === 0); }, { reduced: true }),
+
+    'without the internet': () => run('without the internet', PHONE, HOME(), async (page) => {
+      await page.waitForFunction(() => navigator.serviceWorker.controller, null, { timeout: 20000 }); await page.waitForTimeout(600); up = false;
+      await page.reload(); await page.waitForFunction(() => window.pets, null, { timeout: 9000 }).catch(() => {});
+      check('it opens', await page.evaluate(() => !!window.pets && document.fonts.check('800 20px Playpen')));
+      await enter(page); await page.waitForTimeout(500);
+      check('and the voice is there', await page.evaluate(async () => { const r = await fetch('voice/voice.bin'); return r.ok && (await r.arrayBuffer()).byteLength > 1e6; })); up = true;
+    }, { host: 'localhost' }),
+  };
+
+  /** Fingers that stay down and move. Only Chromium lets a test have several; elsewhere it is one, and a mouse. */
+  async function fingers(page) {
+    if (KIND !== 'chromium') return { down: async ([p]) => { await page.mouse.move(p.x, p.y); await page.mouse.down(); }, move: ([p]) => page.mouse.move(p.x, p.y), up: () => page.mouse.up() };
+    const touch = await page.context().newCDPSession(page);
+    const send = (type, touchPoints) => touch.send('Input.dispatchTouchEvent', { type, touchPoints });
+    return { down: (p) => send('touchStart', p), move: (p) => send('touchMove', p), up: () => send('touchEnd', []) };
+  }
+  async function hold(page) {
+    const b = await page.locator('.lock').boundingBox();
+    const hand = await fingers(page);
+    await hand.down([{ x: b.x + b.width / 2, y: b.y + b.height / 2 }]);
+    await page.waitForFunction(() => document.getElementById('grown').open, null, { timeout: 4000 });
+    await hand.up();
+    await page.waitForTimeout(120);
+  }
+  const outside = (page, sel) => page.evaluate((s) => [...document.querySelectorAll(s)].filter((e) => e.getBoundingClientRect().width).filter((e) => { const b = e.getBoundingClientRect(); return b.left < -2 || b.top < -2 || b.right > innerWidth + 2 || b.bottom > innerHeight + 2; }).map((e) => `${e.className.baseVal === undefined ? e.className : 'svg'} ${['left', 'top', 'right', 'bottom'].map((k) => Math.round(e.getBoundingClientRect()[k]))}`).join(' | '), sel);
+  const inside = async (page, sel) => !(await outside(page, sel));
+
+  // every screen in every shape: nothing outside, nothing too small for a small finger, and the cards never on top of what is counted
+  for (const [width, height] of [[320, 568], [360, 640], [390, 844], [430, 932], [568, 320], [740, 360], [844, 390], [768, 1024], [820, 1180], [1180, 820], [1366, 768]]) {
+    all[`${width}x${height}`] = () => run(`${width}x${height}`, { viewport: { width, height }, hasTouch: true }, HOME({ coins: 20, stage: 4, pets: [{ kind: 'bunny', fed: 20, wear: { hat: 'crown', neck: 'scarf', feet: 'wellies' }, wish: 'cake' }, { kind: 'dino', fed: 0, wear: {} }], own: ['ball', 'teddy', 'drum', 'kite', 'flowers', 'pinwheel', 'tent', 'slide', 'crown', 'scarf', 'wellies'] }), async (page) => {
+      const bad = [];
+      const see = async (what, sel) => { const o = await outside(page, sel); if (o) bad.push(`${what}: ${o}`); };
+      const small = (sel, least) => page.evaluate(([s, l]) => [...document.querySelectorAll(s)].map((e) => e.getBoundingClientRect()).filter((b) => b.width && Math.min(b.width, b.height) < l).map((b) => `${Math.round(b.width)}x${Math.round(b.height)}`).join(), [sel, least]);
+      await page.waitForTimeout(200); await see('cover', '.go, h1, .lock, .cover'); await enter(page); await page.waitForSelector('.wish'); await page.waitForTimeout(150);
+      await see('home', '.round, .bankbox, .wish, .others > .head, .lock, .extra'); let s = await small('.round, .wish', 56); if (s) bad.push(`home, small: ${s}`);
+      for (const theme of ['puddle', 'apples', 'bus', 'rocket']) {
+        await page.evaluate((t) => { const a = window.pets.app; a.going = { themes: Array(5).fill(t), k: 1, coins: 0, sum: { a: 9, b: 1, total: 10, choices: [8, 9, 10] } }; a.sum(); }, theme);
+        await page.waitForFunction(() => document.querySelectorAll('.thing').length === 9); await page.waitForTimeout(260);
+        await see(theme, '.thing, .goal > svg, .bar button, .bar .slots'); s = await small('.thing', width < 360 || height < 360 ? 38 : 44); if (s) bad.push(`${theme}, small: ${s}`);
+        for (let i = 0; i < 80 && !(await page.locator('.card').count()); i += 1) { await press(page, '.thing:not(.going)'); await page.waitForTimeout(30); }
+        await page.waitForSelector('.card'); await page.waitForTimeout(160);
+        await see(`${theme}, cards`, '.card, .seat'); s = await small('.card', 76); if (s) bad.push(`${theme}, small cards: ${s}`);
+        const over = await page.evaluate(() => { const g = [...document.querySelectorAll('.seat')].map((e) => e.getBoundingClientRect()); return [...document.querySelectorAll('.card')].filter((c) => { const b = c.getBoundingClientRect(); return g.some((x) => x.left < b.right - 3 && x.right > b.left + 3 && x.top < b.bottom - 3 && x.bottom > b.top + 3); }).length; });
+        if (over) bad.push(`${theme}: ${over} cards cover something`);
+      }
+      for (const shelf of ['food', 'toys', 'wear', 'garden', 'pets']) { await page.evaluate((x) => window.pets.app.shop(x), shelf); await page.waitForTimeout(200); await see(`shop ${shelf}`, '.ware, .tab, .top button, .customer, .ware .pic, .ware .price'); s = await small('.ware', 56); if (s) bad.push(`shop, small: ${s}`); }
+      for (const id of ['apple', 'kitten']) { await page.evaluate((x) => window.pets.app.pay(x, 'shop'), id); await page.waitForTimeout(260); await see(`pay ${id}`, '.coinb, .slots i, .ware, .pay .home'); s = await small('.purse .coinb', width < 360 || height < 360 ? 36 : 44); if (s) bad.push(`pay, small: ${s}`); }
+      for (const first of [false, true]) { await page.evaluate(async (f) => { const { Party } = await import('./home.js'); const a = window.pets.app; a.show(() => new Party(document.getElementById('host'), a, { n: 5, first: f })); }, first); await page.waitForSelector('.pour .coinb', { timeout: 15000 }); await page.waitForTimeout(200); await see(`party ${first}`, '.pour .coinb, .bigbank, .dancer, .cribbed, .slots i'); }
+      await page.evaluate(async () => { const { Who } = await import('./home.js'); const a = window.pets.app; a.show(() => new Who(document.getElementById('host'), a)); }); await page.waitForTimeout(200); await tap(page, '.pick', 2); await page.waitForTimeout(150); await see('who', '.pick, .yes'); s = await small('.pick, .yes', 64); if (s) bad.push(`who, small: ${s}`);
+      check(`${width}x${height}: everything is on the screen, and large enough`, !bad.length, bad.join(' ; '));
+    }, { hurry: 12 });
+  }
+
+  // somebody of three: many fingers, anywhere, long and short, in every screen, and never mind the voice
+  for (const [seed, hurry, device] of [[1, 1, PHONE], [2, 4, PHONE], [3, 4, { viewport: { width: 1180, height: 820 }, hasTouch: true }], [4, 9, { viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true }]]) {
+    all[`toddler ${seed}`] = () => run(`toddler ${seed}`, device, seed % 2 ? null : HOME({ coins: 9 }), async (page) => {
+      let x = seed * 7919; const rnd = () => { x = (x * 16807) % 2147483647; return x / 2147483647; };
+      const { width, height } = device.viewport; const hand = await fingers(page);
+      const seen = new Set(); const end = Date.now() + 26000; let taps = 0; let bad = '';
+      while (Date.now() < end && !bad) {
+        // half of the taps go to something that can be tapped, as children do
+        const spots = await page.evaluate(() => [...document.querySelectorAll('button:not(:disabled)')].filter((b) => !b.classList.contains('lock')).map((b) => b.getBoundingClientRect()).filter((b) => b.width).map((b) => [b.x + b.width / 2, b.y + b.height / 2]));
+        const n = 1 + Math.floor(rnd() * rnd() * 4); const points = Array.from({ length: n }, (_, i) => { const s = rnd() < 0.55 && spots.length ? spots[Math.floor(rnd() * spots.length)] : [rnd() * width, rnd() * height]; return { x: Math.max(1, Math.min(width - 2, s[0] + (rnd() - 0.5) * 20)), y: Math.max(1, Math.min(height - 2, s[1] + (rnd() - 0.5) * 20)), id: i }; });
+        await hand.down(points); taps += n;
+        if (rnd() < 0.3) { for (const p of points) { p.x = Math.max(1, Math.min(width - 2, p.x + (rnd() - 0.5) * 120)); p.y = Math.max(1, Math.min(height - 2, p.y + (rnd() - 0.5) * 120)); } await hand.move(points); }
+        await page.waitForTimeout(rnd() < 0.1 ? 400 : 20 + rnd() * 90);
+        await hand.up();
+        seen.add(await at(page));
+        const s = await state(page); if (s && (s.coins < 0 || s.coins > 20 || s.stage < 0 || s.stage > 6 || new Set(s.pets.map((p) => p.kind)).size !== s.pets.length)) bad = JSON.stringify(s);
+        if (await page.evaluate(() => document.getElementById('grown').open)) bad = 'the grown-ups page is open';
+        if (await page.evaluate(() => document.querySelectorAll('.scene').length) !== 1) bad = 'not one scene, but another number';
+      }
+      const s = await state(page);
+      check(`toddler ${seed}: ${taps} touches, nothing broke`, !bad, bad || `${[...seen].join(' ')}; ${s ? `${s.sums} sums, ${s.coins} coins, ${s.pets.length} pets` : 'nothing kept'}`);
+      const left = await page.evaluate(() => document.querySelectorAll('.bit').length); await page.waitForTimeout(3000); check('and nothing is left lying about', await page.evaluate(() => document.querySelectorAll('.bit').length) <= 60, left);
+      check('it still works', await page.evaluate(() => !!window.pets.app.now && window.pets.app.now.scene.on));
+    }, { hurry });
+  }
+
+  // three at a time; the one without the internet switches the server off, so it goes last and alone
+  const jobs = Object.entries(all).filter(([n]) => !process.env.ONLY || n.includes(process.env.ONLY));
+  const last = jobs.findIndex(([n]) => n === 'without the internet');
+  const alone = last >= 0 ? jobs.splice(last, 1) : [];
+  const part = (process.env.PART || '1/1').split('/').map(Number);
+  const mine = jobs.filter((_, i) => i % part[1] === part[0] - 1);
+  const next = async () => { for (let j; (j = mine.shift());) await j[1](); };
+  await Promise.all([next(), next(), next()]);
+  if (part[0] === 1) for (const [, f] of alone) await f();
+  await browser.close();
+  server.close();
+  console.log(failed ? `${failed} FAILED` : 'All passed');
+  process.exit(failed ? 1 : 0);
+})();

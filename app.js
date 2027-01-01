@@ -1,0 +1,152 @@
+// Puddle Pets: the program. It remembers, goes from one screen to the next, and keeps small hands from leaving by accident.
+
+import { load, play, settings, sleep, wake } from './audio.js';
+import { Home, Party, Pay, petPicture, Shop, Title, Who } from './home.js';
+import { grownUps, lock } from './grown.js';
+import { Sum, THEMES } from './play.js';
+import { asleep, bringHome, buy, count, earn, friendsOf, petOf, read, ROUND, roundDone } from './state.js';
+import { learn, nextSum } from './sums.js';
+
+const SAVED = 'puddle-pets';
+const host = document.getElementById('host');
+
+const app = {
+  state: read(readSaved()),
+  shelf: 'food',
+  now: null,                             // the screen that is up
+  going: null,                           // the round of five sums that has begun: { themes, k, coins, sum }
+
+  save() { try { localStorage.setItem(SAVED, JSON.stringify(app.state)); } catch (err) { /* then only for today */ } },
+  heard() { settings(app.state.set); },
+  lock: () => lock(() => grownUps(app)),
+
+  /** Takes the old screen away and puts the new one up. */
+  show(make) {
+    const old = app.now;
+    app.now = null;
+    if (old) old.end();
+    app.now = make();
+  },
+
+  title() { app.show(() => new Title(host, app)); },
+
+  /** hello: false, true, or 'morning' after a nap */
+  home(hello = false, { got = null, grew = false } = {}) {
+    if (!petOf(app.state)) { if (app.state.chosen) app.round(); else app.show(() => new Who(host, app)); return; }
+    app.show(() => { const h = new Home(host, app, { got, hello }); h.grew = grew; return h; });
+  },
+
+  shop(shelf = app.shelf) { if (asleep(app.state)) { app.home(); return; } app.show(() => new Shop(host, app, shelf)); },
+
+  pay(id, from) { app.show(() => new Pay(host, app, id, from)); },
+
+  bought(id, what) { app.home(false, { got: id, grew: !!(what && what.grew) }); },
+
+  /** Five sums, in different places. Going home in between is fine: it goes on with the same one. */
+  round() {
+    const s = app.state;
+    if (asleep(s) && petOf(s)) { app.home(); return; }
+    if (!app.going) {
+      const four = Object.keys(THEMES).sort(() => Math.random() - 0.5);
+      if (!s.sums) four.sort((a, b) => (b === 'puddle') - (a === 'puddle'));
+      const fifth = four[Math.floor(Math.random() * 3)];
+      app.going = { themes: [...four, fifth], k: petOf(s) ? 0 : s.won, coins: 0, sum: null };
+    }
+    app.sum();
+  },
+
+  sum() {
+    const s = app.state;
+    const g = app.going;
+    const theme = g.themes[g.k];
+    if (!g.sum) g.sum = nextSum(s, s.last);
+    const { sum } = g;
+    const kind = friendsOf(s);
+    const pet = petOf(s) || { kind, wear: {} };
+    app.show(() => new Sum(host, { theme, sum, stage: s.stage, kind, done: g.k, first: !s.sums, pal: { head: petPicture(pet, { crop: 'head' }), body: petPicture(pet) }, home: () => (petOf(s) ? app.home(false) : app.title()) }));
+    const mine = app.now;
+    mine.scene.run(async () => {
+      const first = await mine.run();
+      // kept at once, so nothing is lost when the page is closed during the show
+      const won = !petOf(s);
+      const next = learn(s, sum, first, s.set.upto);
+      Object.assign(s, next);
+      s.last = [...s.last, `${sum.a}+${sum.b}`].slice(-3);
+      const tell = s.sums < 1;
+      count(s);
+      if (won) s.won = Math.min(ROUND - 1, s.won + 1); else g.coins += earn(s, 1);
+      g.sum = null;
+      g.k += 1;
+      const last = g.k >= ROUND;
+      if (last) {
+        app.going = null;
+        if (won) { bringHome(s); earn(s, 2); }
+        roundDone(s, g.themes.includes('puddle'));
+      }
+      app.save();
+      await mine.cheer(tell);
+      if (last) app.show(() => new Party(host, app, { n: g.coins, first: won })); else app.sum();
+    });
+  },
+
+  /** A grown-up changed how big the sums may be: the one that waits is not from that list any more. */
+  forget() { if (app.going) app.going.sum = null; },
+  /** While the grown-ups' page is open, the game stands still. When it closes, the screen begins once more. */
+  hold() { if (app.now) { app.now.end(); app.now = null; } settings({ voice: false, sounds: false }); },
+  back() { app.heard(); if (app.now) return; if (petOf(app.state)) app.home(false); else app.title(); },
+  reset(state) { app.state = state; app.going = null; app.save(); },
+};
+function readSaved() { try { return localStorage.getItem(SAVED); } catch (err) { return null; } }
+
+// ---- sound: browsers let a page sound only after a tap, and phones put it to sleep again after a call ----
+for (const e of ['pointerup', 'touchend', 'click', 'keydown']) document.addEventListener(e, wake, { capture: true, passive: true });
+document.addEventListener('visibilitychange', () => { if (document.hidden) { sleep(); app.save(); } else wake(); });
+window.addEventListener('pagehide', () => app.save());
+
+// ---- small hands: no zooming, no menus, no selecting, no dragging ----
+for (const e of ['gesturestart', 'contextmenu', 'dragstart', 'selectstart']) document.addEventListener(e, (ev) => { if (!ev.target.closest || !ev.target.closest('dialog, input')) ev.preventDefault(); });
+document.addEventListener('touchmove', (ev) => { if (ev.cancelable && !(ev.target.closest && ev.target.closest('dialog, .shelf'))) ev.preventDefault(); }, { passive: false });
+document.addEventListener('dblclick', (ev) => { if (!ev.target.closest('dialog, input')) ev.preventDefault(); });
+// The back gesture goes home first; only from there does it leave.
+window.addEventListener('popstate', () => {
+  if (document.getElementById('grown').open) { document.getElementById('grown').close(); history.pushState({ in: 1 }, ''); return; }
+  if (app.now instanceof Title || app.now instanceof Home) { history.back(); return; }
+  history.pushState({ in: 1 }, '');
+  if (petOf(app.state)) app.home(false); else app.title();
+});
+document.addEventListener('pointerup', () => { if (!history.state || !history.state.in) history.pushState({ in: 1 }, ''); }, { once: true, capture: true });
+
+// ---- the screen stays on while somebody plays ----
+let awake = null;
+let used = Date.now();
+document.addEventListener('pointerdown', () => { used = Date.now(); }, { passive: true });
+setInterval(async () => {
+  const wanted = !document.hidden && Date.now() - used < 120e3 && !asleep(app.state);
+  if (!wanted && awake) { awake.release().catch(() => {}); awake = null; } else if (wanted && !awake && navigator.wakeLock) {
+    try { const got = await navigator.wakeLock.request('screen'); awake = got; got.addEventListener('release', () => { if (awake === got) awake = null; }); } catch (err) { used = 0; /* a low battery says no */ }
+  }
+}, 5000);
+
+app.heard();
+load();
+if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});      // so that the pets are not cleared away
+app.title();
+if (/[?&]test\b/.test(location.search)) window.pets = { app, play, buy, read };       // for the tests in a browser
+
+// A copy for use without the internet. A newer version takes over once this page has everything it needs, and is seen the
+// next time the app is opened.
+if ('serviceWorker' in navigator && /(^|\.)(github\.io|localhost)$/.test(location.hostname)) {
+  const loaded = new Promise((ready) => {
+    const soon = () => setTimeout(ready, 1500);
+    if (document.readyState === 'complete') soon();
+    else window.addEventListener('load', soon, { once: true });
+  });
+  navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(async (reg) => {
+    await Promise.all([loaded, document.fonts.ready]);
+    const swap = () => { if (reg.waiting) reg.waiting.postMessage('take-over'); };
+    const watch = (worker) => worker && worker.addEventListener('statechange', swap);
+    watch(reg.installing);
+    reg.addEventListener('updatefound', () => watch(reg.installing));
+    swap();
+  }).catch(() => { /* it needs the internet, then */ });
+}

@@ -1,0 +1,74 @@
+# Puddle Pets
+
+First sums to ten, for children of about three to five. Friends jump into a muddy puddle, climb into a bus or fly off in a rocket, and the child finds out how many there are now. Every sum wins a coin, and coins buy apples, hats and toys for a pet of their own.
+
+It is a web page. It works in Chrome and Safari, can be added to the Home Screen like an app, and then works without the internet. Nobody has to read: everything is said aloud.
+
+## A sum
+
+1. Some friends are there. The child taps them, and each one that goes in is counted aloud: "One. Two. Three."
+2. "Here come two more!" They go in as well: "Four. Five."
+3. "How many friends are in the puddle?" There are three numbers to choose from.
+4. Right: "Three and two makes five!", a little show, and a coin.
+5. Not right: nothing is lost. "That's four. Let's count them together." And then there is another try. The coin comes in any case.
+
+Five sums are a round. The four places (puddle, apple tree, bus, rocket) all hold ten, five and five, like the dots on the number cards.
+
+### How it grows
+
+| Stage | Answers up to | Help |
+|---|---|---|
+| 1 | 3 | Everybody keeps the number they were counted with. The cards have dots |
+| 2 | 5 | the same |
+| 3 | 5 | The numbers go when the question comes. Tapping counts again |
+| 4 | 7 | The numbers stay again |
+| 5 | 10 | the same |
+| 6 | 10 | The numbers go |
+| 7 | 10 | One tap moves the whole group, and the cards have no dots |
+
+Two to four right answers in a row, each at the first try, lead to the next stage. Two slips in a row lead back. A sum that went wrong comes back soon. Grown-ups can also choose "up to 5 only" or "up to 10 at once".
+
+### Why like this
+
+- The government's guidance for [three and four year-olds](https://www.gov.uk/government/publications/development-matters--2/development-matters) is about amounts up to 5: one number for each thing, the last number tells how many there are, and linking numerals to amounts. Knowing what 10 is made of, and some number bonds to 10, come in Reception. So the sums start small, and ten comes when it is time.
+- "The last number you say tells you how many there are" ([NCETM](https://www.ncetm.org.uk/classroom-resources/ey-cardinality-and-counting/)): that is why the numbers stay on the friends at first.
+- The Education Endowment Foundation advises [things to move and pictures of numbers](https://bso.bradford.gov.uk/userfiles/file/!Learning%20Support/EEF_Maths_EY_KS1_Summary_of_Recommendations.pdf) to develop understanding.
+- Small children need [targets of 2 cm by 2 cm](https://www.nngroup.com/articles/children-ux-physical-development/), and tap and drag easily on a touchscreen. Here a tap is always enough.
+- The World Health Organization advises [no more than an hour of sitting in front of a screen](https://www.who.int/news/item/24-04-2019-to-grow-up-healthy-children-need-to-sit-less-and-play-more) a day at three and four, and less is better. So after three rounds (about ten minutes) the pet falls asleep for half an hour. Grown-ups can change that, or wake it.
+
+## The pet
+
+- The first pet is chosen at the start, and won with the first five sums. There are a piglet, a puppy, a kitten, a bunny, a dinosaur and a duckling. All the animals were drawn for this game.
+- It asks for something to eat, gets muddy and wants to be rubbed clean, wears what is bought for it, and grows. It is never ill, sad or cross: nothing bad happens to a child who stays away.
+- In the shop, things are paid for coin by coin, counted aloud. Nothing costs more than ten, and the piggy bank holds twenty: amounts that can be seen.
+
+## For grown-ups
+
+Hold the small lock for two seconds. There is the child's name for the sign on the house, how far the sums may go, a chart of all 45 sums to ten (known well, getting there, still hard), the last seven days, nap time, voice and sounds.
+
+Everything stays on the device, in the browser's own storage. There is no account, no advertising, nothing to buy, and nothing is sent anywhere. Clearing the browser's data clears the pets as well.
+
+## The voice
+
+The sentences are recordings made with [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M), a speech model under the Apache 2.0 licence, in its British voice "Emma". `tools/lines.mjs` holds the texts and `tools/voice.py` makes the recordings: several takes of each, until a recogniser writes down exactly what was meant. If they can't be loaded, the device's own voice speaks.
+
+## How it works
+
+Plain JavaScript modules, no build step.
+
+| File | What it does |
+|---|---|
+| `sums.js` | Which sum comes next, and when it gets harder or easier |
+| `state.js` | Coins, pets, prices, naps, and what is kept |
+| `play.js` | One sum: the four places, the question, the shows |
+| `home.js` | The cover, choosing a pet, its home, the bath, the shop, paying, the party |
+| `grown.js` | The page for grown-ups |
+| `animals.js`, `props.js`, `scenes.js` | All the drawings |
+| `audio.js` | The voice, and the sounds (made here, not recorded) |
+| `stage.js` | Tapping, moving, and scenes that can be left at any moment |
+| `app.js` | What comes after what |
+| `sw.js`, `tools/stamp.mjs` | A copy for use without the internet. After changing any file run `node tools/stamp.mjs` |
+
+`node --test` runs the tests of the rules. `node tests/browser.cjs` plays the whole game in a real browser (needs Playwright), in eleven screen sizes, and lets a pretend toddler tap about with several fingers.
+
+Typeface: Playpen Sans, under the SIL Open Font License (see `fonts/`).

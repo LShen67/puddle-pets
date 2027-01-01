@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<title>Puddle Pets</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#8FD3F0">
+<meta name="description" content="First sums to ten, for small children. Win coins, and look after a pet of your own. No ads, no account, nothing leaves the device.">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Puddle Pets">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="preload" href="fonts/playpen.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main id="host"></main>
+
+<dialog id="grown" aria-labelledby="g-title">
+  <form method="dialog">
+    <header><h2 id="g-title">For grown-ups</h2><button class="closer" aria-label="Close">×</button></header>
+
+    <section>
+      <label class="field">Who is playing?<input id="g-name" type="text" maxlength="20" autocomplete="off" autocapitalize="words" spellcheck="false" placeholder="First name"></label>
+      <p class="note">It goes on the sign of the little house. It stays on this device.</p>
+    </section>
+
+    <fieldset>
+      <legend>Sums</legend>
+      <label><input type="radio" name="g-upto" value="grow"><span><b>Grow by themselves</b>Start with answers up to 3. Right at the first try a few times, and they get bigger, up to 10. Two slips, and they get easier again.</span></label>
+      <label><input type="radio" name="g-upto" value="5"><span><b>Answers up to 5 only</b></span></label>
+      <label><input type="radio" name="g-upto" value="10"><span><b>Answers up to 10 at once</b></span></label>
+    </fieldset>
+
+    <section>
+      <h3>How it is going</h3>
+      <p id="g-sums"></p>
+      <div id="g-chart" role="img"></div>
+      <p class="key"><i class="k3"></i>knows it <i class="k2"></i>getting there <i class="k1"></i>still hard <i class="k0"></i>not met yet</p>
+      <div id="g-days" role="img"></div>
+    </section>
+
+    <fieldset>
+      <legend>Nap time</legend>
+      <p class="note">After some rounds of five sums the pet falls asleep for half an hour. A calm way to stop.</p>
+      <div class="pills">
+        <label><input type="radio" name="g-nap" value="2"><span>After 2 rounds</span></label>
+        <label><input type="radio" name="g-nap" value="3"><span>3 rounds</span></label>
+        <label><input type="radio" name="g-nap" value="5"><span>5 rounds</span></label>
+        <label><input type="radio" name="g-nap" value="0"><span>Never</span></label>
+      </div>
+      <button type="button" id="g-wake" hidden>Wake the pet up now</button>
+    </fieldset>
+
+    <section class="switches">
+      <label><input type="checkbox" id="g-voice"><span>Voice</span></label>
+      <label><input type="checkbox" id="g-sounds"><span>Sounds</span></label>
+    </section>
+
+    <section>
+      <h3>Good to know</h3>
+      <ul>
+        <li>Each friend that is tapped is counted aloud. The last number tells how many there are: that is the idea to talk about together.</li>
+        <li>A wrong answer costs nothing. They are counted once more, and then there is another try.</li>
+        <li>To keep it on the Home Screen: in Safari choose Share, then Add to Home Screen. In Chrome open the menu, then Add to Home screen.</li>
+      </ul>
+      <p class="note">No ads, no account, nothing is sent anywhere.</p>
+    </section>
+
+    <footer><button type="button" id="g-reset">Start all over</button><button class="ok">Back to the game</button></footer>
+  </form>
+</dialog>
+<noscript>Puddle Pets needs JavaScript.</noscript>
+<script type="module" src="app.js"></script>
+</body>
+</html>

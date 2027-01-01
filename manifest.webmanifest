@@ -1,0 +1,18 @@
+{
+  "name": "Puddle Pets",
+  "short_name": "Puddle Pets",
+  "description": "First sums to ten, for small children. Win coins, and look after a pet of your own.",
+  "id": "puddle-pets",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "display_override": ["fullscreen", "standalone"],
+  "background_color": "#8FD3F0",
+  "theme_color": "#8FD3F0",
+  "categories": ["education", "kids"],
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

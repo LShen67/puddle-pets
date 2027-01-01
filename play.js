@@ -1,0 +1,484 @@
+// Puddle Pets: one sum. A group of friends, then some more, and the question how many there are now. The child does the
+// adding with a finger: each friend that is tapped goes in, and is counted aloud.
+
+import { Scene, animate, bounce, burst, fly, make, mudOnScreen, onTap, popIn, still, wobble } from './stage.js';
+import { lasts, play, say, soon } from './audio.js';
+import { animal, ANIMALS } from './animals.js';
+import { apple, coin, ICON, star } from './props.js';
+import { canopy, flame, GOAL, PLACE, trunk } from './scenes.js';
+import { STAGES } from './sums.js';
+
+const BOOTS = [['#FFC933', '#E29A10'], ['#F2604B', '#C9402F'], ['#3E9BD6', '#2877AE'], ['#62BD68', '#3E9650']];
+const some = (list, rnd = Math.random) => list[Math.floor(rnd() * list.length)];
+/** The places where sums happen. tall: height of one thing for a width of 1. thing(group 0 or 1, number, kinds) -> its picture */
+export const THEMES = {
+  puddle: { tall: 1.35, hint: 'tap.friends', word: 'friend', intro: (n) => `puddle${n}`, more: (n) => `more${n}`, thing: (g, i, kinds) => animal(kinds[g], { rain: BOOTS[(i + g * 2) % 4] }), seat: (g, i, kinds) => animal(kinds[g], { rain: BOOTS[(i + g * 2) % 4] }) },
+  apples: { tall: 1.08, hint: 'tap.apples', word: 'apple', intro: (n) => `apples${n}`, more: (n) => `green${n}`, thing: (g) => apple(g ? 'green' : 'red'), seat: (g) => apple(g ? 'green' : 'red') },
+  bus: { tall: 1.35, hint: 'tap.friends', word: 'friend', intro: (n) => `bus${n}`, more: (n) => `more${n}`, thing: (g, i, kinds) => animal(kinds[g]), seat: (g, i, kinds) => animal(kinds[g], { crop: 'head' }) },
+  rocket: { tall: 1, hint: 'tap.stars', word: 'star', intro: (n) => `rocket${n}`, more: (n) => `pink${n}`, thing: (g) => star(g ? 'pink' : 'yellow'), seat: (g) => star(g ? 'pink' : 'yellow') },
+};
+const SKY = { puddle: 'day', apples: 'day', bus: 'day', rocket: 'space' };
+
+/** How big n things can be in a box, and where each one goes: rows of at most five, standing at the bottom. -> { size, at: [x, y] } */
+export function rows(box, n, tall, most, middle = false) {
+  let best = { size: 0 };
+  for (let c = Math.min(5, n); c >= 1; c -= 1) {          // side by side if possible; a second row only when it makes them much bigger
+    const r = Math.ceil(n / c);
+    const size = Math.min(most, box.w / (c * 1.06 + 0.06), box.h / (r * tall * 1.04));
+    if (size > best.size * 1.12) best = { size, c, r };
+  }
+  const { size, c, r } = best;
+  const high = size * tall * 1.04;
+  const top = middle ? box.y + (box.h - high * r) / 2 : box.y + box.h - high * r;
+  const at = Array.from({ length: n }, (_, i) => {
+    const row = Math.floor(i / c);
+    const here = Math.min(c, n - row * c);
+    const step = Math.min(size * (middle ? 1.3 : 1.16), box.w / here);
+    return [box.x + box.w / 2 + ((i % c) - (here - 1) / 2) * step, top + high * row + high / 2];
+  });
+  return { size, at };
+}
+/** Where everything goes on a screen of this size. */
+export function plan(theme, W, H) {
+  const short = Math.min(W, H);
+  const upright = H > W * 0.92;
+  const bar = Math.max(58, Math.min(92, short * 0.13));
+  const side = upright ? 0 : Math.max(112, Math.min(230, W * 0.19));
+  const foot = upright ? Math.max(112, Math.min(210, H * 0.2)) : 0;
+  const area = { x: 0, y: bar, w: W - side, h: H - bar - foot };
+  const cards = upright ? { x: 0, y: H - foot, w: W, h: foot } : { x: W - side, y: bar, w: side, h: H - bar };
+  const g = GOAL[theme];
+  const ratio = upright && g.upright ? g.upright : g.h / g.w;
+  const narrow = !upright && area.h < 400;
+  let goal;
+  let crowds;
+  if (theme === 'rocket') {
+    const h = Math.min(area.h * 0.97, (area.w * (upright ? 0.42 : 0.34)) * ratio, 760);
+    goal = { w: h / ratio, h, x: area.x + (area.w - h / ratio) / 2, y: area.y + (area.h - h) * (upright ? 0.5 : 0.7) };
+    const w = goal.x - area.x;
+    crowds = [{ x: area.x + 4, y: area.y, w: w - 8, h: area.h }, { x: goal.x + goal.w + 4, y: area.y, w: w - 8, h: area.h }];
+  } else if (narrow) {
+    const sign = theme === 'bus' ? 0.08 : 0;
+    const w = Math.min(area.w * 0.57, (area.h * 0.93) / (ratio + sign));
+    goal = { w, h: w * ratio, x: area.x + area.w - w - 6, y: area.y + area.h - w * ratio - (theme === 'bus' ? 4 : 10) };
+    crowds = [{ x: area.x + 8, y: area.y, w: goal.x - area.x - 14, h: area.h - 8 }];
+  } else {
+    const part = { puddle: 0.47, apples: 0.46, bus: 0.56 }[theme];
+    const w = Math.min(area.w * (theme === 'apples' ? 0.94 : 0.98), (area.h * part) / ratio, 980);
+    goal = { w, h: w * ratio, x: area.x + (area.w - w) / 2, y: area.y + area.h - w * ratio - area.h * 0.015 };
+    // the heads of the back row reach out of the puddle, and the sign of the bus over its roof
+    const room = goal.y - area.y - { puddle: Math.max(4, w * (0.245 - ratio * 0.36)), apples: 6, bus: w * 0.05 }[theme];
+    crowds = [{ x: area.x + 8, y: area.y, w: area.w - 16, h: room }];
+  }
+  return { W, H, upright, narrow, bar, area, cards, goal, crowds, most: short * (narrow ? 0.34 : upright ? 0.33 : 0.24) };
+}
+
+export class Sum {
+  /**
+   * sum: { a, b, total, choices }, stage: one of STAGES. told: is called with (right at the first try?) when it is solved.
+   * pal: the pet that comes along, as a picture of its head. done: how many of the five coins there are already.
+   */
+  constructor(host, { theme, sum, stage, pal, kind, done, first, home }) {
+    Object.assign(this, { theme, sum, pal, kind, done, first });
+    this.t = THEMES[theme];
+    this.help = STAGES[stage];
+    this.el = make(`div.scene.sum.${theme}.sky-${SKY[theme]}`);
+    this.scene = new Scene(this.el);
+    this.el.innerHTML = PLACE[theme]();
+    this.field = make('div.field');
+    this.goal = make('div.goal', {}, GOAL[theme].draw().replace('<svg ', '<svg preserveAspectRatio="none" '));
+    this.count = 0;
+    this.seats = [];
+    this.items = [];
+    const others = ANIMALS.filter((k) => k !== kind);
+    const one = some(others);
+    this.kinds = [one, some(others.filter((k) => k !== one))];
+    if (theme === 'apples') this.field.append(this.trunk = make('div.trunk', {}, trunk()), this.tree = make('div.canopy', {}, canopy()));
+    this.field.append(this.goal);
+    if (theme === 'rocket') this.goal.append(make('div.pilot', {}, pal.head), make('div.fire', {}, flame()));
+    if (theme === 'bus') this.field.prepend(make('div.kerb'));
+    if (theme === 'bus') this.goal.append(this.sign = make('b.sign', {}, ''));
+    this.cards = make('div.cards');
+    this.home = make('button.round.small.home', { 'aria-label': 'Home' }, ICON.home);
+    // Small hands touch it by accident, and then the sum would be gone: the first tap only makes it big, the second one leaves.
+    onTap(this.home, () => {
+      play('tap');
+      if (this.home.classList.contains('sure')) { home(); return; }
+      this.home.classList.add('sure');
+      wobble(this.home);
+      this.scene.run(async () => { await this.scene.wait(3000); this.home.classList.remove('sure'); });
+    });
+    this.slots = make('div.slots', { 'aria-hidden': 'true' }, Array.from({ length: 5 }, (_, i) => make(`i${i < done ? '.got' : ''}`, {}, i < done ? coin() : '')));
+    this.palButton = make('button.pal', { 'aria-label': 'Say it again' }, `${pal.head}<span class="again">${ICON.sound}</span>`);
+    onTap(this.palButton, () => { bounce(this.palButton); if (this.again) this.again(); });
+    this.field.append(this.cards, make('div.bar', {}, [this.home, this.slots, this.palButton]));
+    this.el.append(this.field);
+    host.append(this.el);
+    const fit = () => this.place();
+    window.addEventListener('resize', fit);
+    this.scene.atEnd(() => { window.removeEventListener('resize', fit); this.el.remove(); });
+    this.place();
+  }
+
+  place() {
+    const r = this.field.getBoundingClientRect();
+    if (!r.width) return;
+    const p = this.plan = plan(this.theme, r.width, r.height);
+    this.point(null);
+    const put = (el, b) => { el.style.left = `${b.x}px`; el.style.top = `${b.y}px`; el.style.width = `${b.w}px`; el.style.height = `${b.h}px`; };
+    this.el.style.setProperty('--bar', `${p.bar}px`);
+    this.el.classList.toggle('upright', p.upright);
+    this.el.classList.toggle('narrow', p.narrow);
+    this.el.style.setProperty('--kerb', `${p.goal.x - p.W * 0.012}px`);
+    put(this.goal, p.goal);
+    this.goal.style.fontSize = `${p.goal.w / 10}px`;
+    put(this.cards, p.cards);
+    this.cards.style.setProperty('--c', `${Math.min(210, p.upright ? Math.min(p.cards.h * 0.9, (p.W - 20) / 3.2) : Math.min(p.cards.w * 0.9, (p.cards.h - 12) / 3.28))}px`);
+    if (this.tree) {
+      const c = p.crowds[0];
+      put(this.tree, { x: c.x - 6, y: c.y - p.bar * 0.55, w: c.w + 12, h: c.h + p.bar * 0.55 });
+      put(this.trunk, { x: c.x + c.w / 2 - c.w * 0.1, y: c.y + c.h * 0.75, w: c.w * 0.2, h: Math.max(c.h * 0.5, p.goal.y - c.y - c.h * 0.6) });
+    }
+    this.arrange();
+  }
+
+  /** The things that wait to be tapped. */
+  arrange() {
+    const n = this.items.length;
+    if (!n) return;
+    const { crowds, most } = this.plan;
+    const where = [];
+    let size = most;
+    if (crowds.length === 2) {
+      const left = Math.ceil(n / 2);
+      const two = [rows(crowds[0], left, 1.14, most, true), rows(crowds[1], Math.max(1, n - left), 1.14, most, true)];
+      size = Math.min(two[0].size, two[1].size);
+      for (let i = 0; i < n; i += 1) where.push(i % 2 ? two[1].at[(i - 1) / 2] : two[0].at[i / 2]);
+    } else {
+      const c = crowds[0];
+      const leaves = this.theme === 'apples';
+      const box = leaves ? { x: c.x + c.w * 0.1, y: c.y + c.h * 0.02, w: c.w * 0.8, h: c.h * 0.84 } : c;
+      const r = rows(box, n, this.t.tall, leaves ? most * 0.8 : most, leaves);
+      size = r.size; where.push(...r.at);
+    }
+    this.items.forEach((el, i) => {
+      const [x, y] = where[i];
+      el.style.width = `${size}px`;
+      el.style.height = `${size * this.t.tall}px`;
+      el.style.left = `${x - size / 2}px`;
+      el.style.top = `${y - (size * this.t.tall) / 2}px`;
+    });
+  }
+
+  /** A place in the goal, for the next one. */
+  seat(group, i) {
+    const k = this.seats.length;
+    let [x, y] = GOAL[this.theme].slots[k];
+    if (this.theme === 'puddle' && this.sum.total <= 5) y = 0.62;         // one row: in the middle of the puddle, not at its edge
+    const el = make('button.seat.hide', { 'aria-label': `${this.t.word} ${k + 1}`, style: `left:${x * 100}%;top:${y * 100}%;z-index:${k < 5 ? 1 : 2}` }, `<span>${this.t.seat(group, i, this.kinds)}</span>${this.theme === 'puddle' ? '<i class="muck"></i>' : ''}<b class="tag">${k + 1}</b>`);
+    onTap(el, () => this.recount(el));
+    this.goal.append(el);
+    this.seats.push(el);
+    return el;
+  }
+
+  async gather(group, n) {
+    const { scene } = this;
+    const waiting = new Set();
+    let queue = Promise.resolve();
+    let last = Date.now();
+    let done;
+    const all = new Promise((ok) => { done = ok; });
+    let inside = 0;
+    const go = async (el, i, quick) => {
+      const seat = this.seat(group, i);
+      this.count += 1;
+      const k = this.count;
+      if (!quick) { play('count', k); say(`n${k}`); }
+      if (this.sign) this.sign.textContent = this.help.together ? '' : String(k);
+      play('hop');
+      fly(el, this.theme === 'bus' ? seat : seat.firstElementChild, { high: this.theme === 'rocket' ? 0.12 : 0.3, ms: 430, turn: this.theme === 'rocket' ? 360 : 0 }).then(() => {
+        if (!scene.on) return;
+        el.remove();
+        this.items = this.items.filter((x) => x !== el);
+        seat.classList.remove('hide');
+        if (!this.help.together) seat.classList.add('told');
+        this.landed(seat);
+        inside += 1;
+        if (inside === n) done();
+      });
+      // the next number only when this one has been said
+      await scene.wait(quick ? 110 : Math.max(430, Math.min(760, lasts(`n${k}`) * 0.86)));
+    };
+    this.items = Array.from({ length: n }, (_, i) => {
+      const el = make('button.thing', { 'aria-label': this.t.word, 'data-i': i }, this.t.thing(group, i, this.kinds));
+      waiting.add(el);
+      onTap(el, () => {
+        if (!waiting.has(el)) return;
+        last = Date.now();
+        this.point(null);
+        const now = this.help.together ? [...waiting] : [el];
+        for (const x of now) { waiting.delete(x); x.classList.add('going'); }
+        play('tap');
+        if (!this.help.together) animate(el, [{ transform: 'scale(1)' }, { transform: 'scale(1.1,.86)' }, { transform: 'scale(1)' }], 160);
+        for (const x of now) queue = queue.then(() => scene.on && go(x, +x.dataset.i, now.length > 1));
+        queue.catch(() => {});
+      });
+      this.field.append(el);
+      return el;
+    });
+    this.arrange();
+    this.items.forEach((el, i) => {
+      const w = this.plan.W;
+      if (this.theme === 'apples' || this.theme === 'rocket' || still()) popIn(el, i * 90);
+      else animate(el, [{ transform: `translateX(${group ? w * 0.7 : -w * 0.7}px)` }, { transform: 'translateX(0)' }], 620 + i * 70, { ease: 'out' });
+    });
+    play(this.theme === 'rocket' ? 'twinkle' : 'whoosh');
+    // who doesn't tap is helped: first by words, then by a hand
+    scene.run(async () => {
+      for (let help = 0; waiting.size;) {
+        await scene.wait(600);
+        const quiet = Date.now() - last;
+        if (waiting.size && quiet > (this.first && !group && !help ? 3200 : 6500)) { last = Date.now(); help += 1; this.point([...waiting][0]); say(this.t.hint); }
+      }
+      this.point(null);
+    });
+    await scene.wait(all);
+  }
+
+  landed(seat) {
+    const r = seat.getBoundingClientRect();
+    if (this.theme === 'puddle') { play('splash'); burst(this.scene, { left: r.left, width: r.width, top: r.bottom - r.height * 0.15, height: 10 }, { n: 9, colours: ['#96653F', '#B58256', '#6E4630'], size: r.width * 0.2, far: r.width * 1.3, up: r.width * 1.1 }); }
+    else if (this.theme === 'rocket') { play('twinkle'); burst(this.scene, r, { kind: 'star', n: 5, size: r.width * 0.3, far: r.width, up: r.width * 0.7 }); }
+    else play('thud');
+    bounce(seat.firstElementChild, 340);
+  }
+
+  /** A hand that shows what to tap. */
+  point(el) {
+    if (this.hand) { this.hand.remove(); this.hand = null; }
+    if (!el || !el.isConnected) return;
+    const r = el.getBoundingClientRect();
+    const f = this.field.getBoundingClientRect();
+    const s = Math.max(44, Math.min(84, r.width * 0.75));
+    this.hand = make('i.hand', { style: `width:${s}px;left:${Math.min(r.left - f.left + r.width * 0.45, f.width - s)}px;top:${Math.min(r.top - f.top + r.height * 0.5, f.height - s * 1.2)}px` }, ICON.hand);
+    this.field.append(this.hand);
+  }
+
+  /** During the question: each one that is tapped is counted again. */
+  recount(el) {
+    if (!this.asking || this.busy) { if (!this.busy && this.again) { bounce(el.firstElementChild); play('tap'); } return; }
+    let k = this.seats.filter((x) => x.classList.contains('told')).length + 1;
+    if (!this.help.numbers && k > this.seats.length) { for (const x of this.seats) x.classList.remove('told'); k = 1; }      // all are counted: once more from the start
+    if (el.classList.contains('told')) { bounce(el.firstElementChild); play('tap'); return; }
+    el.querySelector('.tag').textContent = k;
+    el.classList.add('told');
+    bounce(el.firstElementChild);
+    play('count', k);
+    say(`n${k}`);
+    this.touched = Date.now();
+  }
+
+  /** The app counts them aloud, one after the other. */
+  async countAll() {
+    for (const s of this.seats) s.classList.remove('told');
+    for (const [i, s] of this.seats.entries()) {
+      s.querySelector('.tag').textContent = i + 1;
+      s.classList.add('told');
+      bounce(s.firstElementChild);
+      play('count', i + 1);
+      say(`n${i + 1}`);
+      await this.scene.wait(Math.max(450, lasts(`n${i + 1}`) * 0.84));
+    }
+  }
+
+  async ask() {
+    const { scene, sum } = this;
+    const { total, choices } = sum;
+    if (!this.help.numbers) { for (const s of this.seats) s.classList.remove('told'); if (this.sign) this.sign.textContent = '?'; }
+    let misses = 0;
+    let solved;
+    const right = new Promise((ok) => { solved = ok; });
+    const cards = choices.map((n, i) => {
+      const dots = Array.from({ length: n > 5 ? 10 : 5 }, (_, k) => (k < n ? '<i></i>' : '<i class="empty"></i>')).join('');
+      const el = make('button.card', { 'aria-label': String(n), 'data-n': n }, `<b>${n}</b><span class="dots">${dots}</span>`);
+      onTap(el, () => { if (!this.busy && !el.classList.contains('no')) tapped(el, n); });
+      popIn(el, 120 + i * 130);
+      return el;
+    });
+    this.cards.classList.toggle('dotted', this.help.dots);
+    this.cards.append(...cards);
+    const tapped = (el, n) => scene.run(async () => {
+      this.busy = true;
+      this.touched = Date.now();
+      this.point(null);
+      bounce(el);
+      if (n === total) {
+        play('right');
+        el.classList.add('yes');
+        for (const c of cards) if (c !== el) c.classList.add('no');
+        solved(misses === 0);
+        return;
+      }
+      misses += 1;
+      play('oops');
+      el.classList.add('no');
+      wobble(el);
+      await scene.say(`is${n}`);
+      this.cards.classList.add('dotted');
+      await scene.wait(150);
+      await scene.say('together');
+      await this.countAll();
+      if (misses > 1) cards.find((c) => +c.dataset.n === total).classList.add('glow');
+      this.busy = false;
+      this.again = () => say(`find${total}`);
+      this.again();
+      this.touched = Date.now() + 1500;
+    });
+    this.asking = true;
+    this.touched = Date.now();
+    this.again = () => { this.touched = Date.now(); say(`q.${this.theme}`); };
+    this.again();
+    // nobody answers: the question again, then they are counted aloud
+    scene.run(async () => {
+      for (let help = 0; this.asking;) {
+        await scene.wait(700);
+        if (!this.asking || this.busy || Date.now() - this.touched < 8500) continue;
+        help += 1;
+        this.touched = Date.now();
+        if (help === 2) { this.busy = true; await scene.say('together'); await this.countAll(); this.busy = false; this.again = () => say(`find${total}`); }
+        this.again();
+        for (const c of cards) if (!c.classList.contains('no')) wobble(c);
+        this.touched = Date.now() + 1500;
+      }
+    });
+    const first = await scene.wait(right);
+    this.asking = false;
+    return first;
+  }
+
+  /** The whole sum, from the first friend to the coin. -> was it right at the first try? */
+  async run() {
+    const { scene, sum: { a, b, total }, t } = this;
+    soon(t.intro(a), t.more(b), `q.${this.theme}`, `f${a}_${b}`, ...Array.from({ length: total }, (_, i) => `n${i + 1}`));
+    await scene.wait(350);
+    this.again = () => say(t.intro(a));
+    this.again();
+    await this.gather(0, a);
+    await scene.wait(520);
+    this.again = () => say(t.more(b));
+    this.again();
+    await this.gather(1, b);
+    await scene.wait(620);
+    return this.ask();
+  }
+
+  /** Right! The sum in numbers, a little show, and a coin. */
+  async cheer(tellCoin) {
+    const { scene, sum: { a, b, total } } = this;
+    this.again = null;
+    this.home.disabled = true;
+    const fact = make('div.fact', { role: 'img', 'aria-label': `${a} and ${b} makes ${total}` }, `<b class="a">${a}</b><i>+</i><b class="b">${b}</b><i>=</i><b class="c">${total}</b>`);
+    this.field.append(fact);
+    [...fact.children].forEach((x, i) => popIn(x, i * 190));
+    this.palButton.classList.add('glad');
+    bounce(this.palButton);
+    const [x, y, z] = this.seats[0] ? [this.seats.slice(0, a), this.seats.slice(a), this.seats] : [[], [], []];
+    say(`f${a}_${b}`);
+    const long = Math.max(1700, lasts(`f${a}_${b}`));
+    x.forEach((s) => bounce(s.firstElementChild));
+    await scene.wait(long * 0.3);
+    y.forEach((s) => bounce(s.firstElementChild));
+    await scene.wait(long * 0.38);
+    z.forEach((s) => { s.classList.add('glad'); bounce(s.firstElementChild); });
+    if (this.sign) this.sign.textContent = total;
+    await scene.wait(long * 0.32 + 150);
+    for (const s of this.seats) s.classList.remove('told');
+    await this[this.theme]();
+    await this.reward(tellCoin);
+  }
+
+  /** The coin flies up to its place. */
+  async reward(tell) {
+    const { scene } = this;
+    const slot = this.slots.children[Math.min(4, this.done)];
+    const { area, goal } = this.plan;
+    const s = Math.min(150, area.w * 0.3, area.h * 0.34);
+    const c = make('i.coinfly', { style: `width:${s}px;left:${goal.x + goal.w / 2 - s / 2}px;top:${area.y + area.h / 2 - s / 2}px` }, coin());
+    this.field.append(c);
+    play('coin');
+    if (tell) say('coin');
+    await scene.wait(animate(c, [{ transform: 'scale(0) rotate(-90deg)' }, { transform: 'scale(1.15) rotate(8deg)', offset: 0.6 }, { transform: 'scale(1) rotate(0)' }], 420, { ease: 'out' }));
+    await scene.wait(tell ? 900 : 220);
+    await scene.wait(fly(c, slot, { high: 0.1, ms: 560, turn: 360 }));
+    c.remove();
+    slot.classList.add('got');
+    slot.innerHTML = coin();
+    play('clink');
+    bounce(slot);
+  }
+
+  // ---- four little shows ----
+  async puddle() {
+    const { scene } = this;
+    say('win.puddle');
+    for (let i = 0; i < 3; i += 1) {
+      for (const [k, s] of this.seats.entries()) animate(s.firstElementChild, [{ transform: 'translateY(0) scale(1)' }, { transform: 'translateY(0) scale(1.1,.86)', offset: 0.14 }, { transform: `translateY(-${46 + (k % 3) * 12}%) scale(.95,1.06)`, offset: 0.5 }, { transform: 'translateY(0) scale(1.14,.84)', offset: 0.88 }, { transform: 'translateY(0) scale(1)' }], 620, { delay: (k % 4) * 35 });
+      await scene.wait(still() ? 300 : 545);
+      play('splash');
+      for (const s of this.seats.slice(0, 6)) { const r = s.getBoundingClientRect(); burst(scene, { left: r.left, width: r.width, top: r.bottom - 14, height: 10 }, { n: 5, colours: ['#96653F', '#B58256'], size: r.width * 0.22, far: r.width * 1.6, up: r.width * 1.5 }); }
+      if (i === 1) mudOnScreen(scene);
+      await scene.wait(250);
+    }
+    await scene.wait(1100);
+  }
+
+  async apples() {
+    const { scene, plan: p } = this;
+    const s = Math.min(p.goal.w * 0.44, p.area.h * 0.44);
+    const eater = make('div.eater', { style: `width:${s}px;left:${p.goal.x + p.goal.w / 2 - s / 2}px;top:${Math.max(p.bar, p.goal.y - s * 1.08)}px` }, this.pal.body);
+    this.field.insertBefore(eater, this.goal);
+    play('boing');
+    await scene.wait(animate(eater, [{ transform: 'translateY(90%) scale(.8)' }, { transform: 'translateY(-6%)', offset: 0.7 }, { transform: 'none' }], 460, { ease: 'out' }));
+    say('win.apples');
+    eater.firstElementChild.classList.add('glad');
+    const step = Math.max(150, Math.min(330, 2100 / this.seats.length));
+    for (const seat of this.seats) {
+      const r = eater.getBoundingClientRect();
+      const z = seat.getBoundingClientRect().width * 0.3;
+      play('munch');
+      fly(seat.firstElementChild, { left: r.left + r.width / 2 - z / 2, top: r.top + r.height * 0.52, width: z, height: z }, { ms: step * 1.25, high: 0.25 }).then(() => seat.remove());
+      bounce(eater.firstElementChild, step * 0.9);
+      await scene.wait(step);
+    }
+    await scene.wait(500);
+    eater.firstElementChild.classList.remove('glad');
+    if (Math.random() < 0.6) { play('burp'); wobble(eater); await scene.wait(480); await scene.say('win.pardon'); }
+    await scene.wait(250);
+  }
+
+  async bus() {
+    const { scene, plan: p } = this;
+    say('win.bus');
+    play('beep');
+    await scene.wait(animate(this.goal, [{ transform: 'none' }, { transform: 'translateY(-1.5%) rotate(-.6deg)' }, { transform: 'none' }], 260, { times: 3 }));
+    this.goal.classList.add('driving');
+    play('motor');
+    await scene.wait(animate(this.goal, [{ transform: 'translateX(0)' }, { transform: 'translateX(-4%)', offset: 0.18 }, { transform: `translateX(${p.W * 1.15}px)` }], 1900, { ease: 'cubic-bezier(.6,0,.8,.6)', fill: 'forwards' }));
+    await scene.wait(200);
+  }
+
+  async rocket() {
+    const { scene, plan: p } = this;
+    const long = lasts('win.rocket');
+    say('win.rocket');
+    animate(this.goal, [{ transform: 'translate(0,0)' }, { transform: 'translate(-1%,0)' }, { transform: 'translate(1%,-.3%)' }, { transform: 'translate(0,0)' }], 130, { times: Math.round((long * 0.72) / 130) });
+    await scene.wait(long * 0.62);
+    this.goal.classList.add('driving');
+    play('rocket');
+    await scene.wait(animate(this.goal, [{ transform: 'translateY(0)' }, { transform: 'translateY(3%)', offset: 0.16 }, { transform: `translateY(-${p.H * 1.35}px)` }], 1750, { ease: 'cubic-bezier(.7,0,.9,.6)', fill: 'forwards' }));
+    await scene.wait(250);
+  }
+
+  end() { this.scene.end(); }
+}
