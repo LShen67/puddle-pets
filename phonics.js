@@ -193,19 +193,20 @@ export class Letters extends Game {
     let next = 0;
     let all;
     const done = new Promise((ok) => { all = ok; });
+    // quick fingers: each sound is heard to its end, one after the other, or there would be nothing to put together
+    let queue = Promise.resolve();
+    let waiting = 0;
     const mark = () => blocks.forEach((b, i) => b.classList.toggle('next', i === next));
     for (const [i, b] of blocks.entries()) {
       onTap(b, () => {
         this.touched = Date.now(); this.point(null);
         bounce(b); play('pop');
-        scene.run(async () => {
-          const mine = this.letting = {};
-          this.telling = null;
-          const turn = i === next;          // (in any order they can be heard, but the word is read from left to right)
-          if (turn) { next += 1; b.classList.add('told'); mark(); }
-          await scene.say(sound(b.dataset.l));
-          if (next >= blocks.length && this.letting === mine && !this.asking) all();
-        });
+        this.telling = null;
+        const turn = i === next;          // (in any order they can be heard, but the word is read from left to right)
+        if (turn) { next += 1; b.classList.add('told'); mark(); } else if (waiting) return;
+        waiting += 1;
+        queue = queue.then(async () => { await scene.say(sound(b.dataset.l)); waiting -= 1; if (next >= blocks.length && !waiting) all(); });
+        scene.run(() => queue);
       });
     }
     await scene.wait(400);

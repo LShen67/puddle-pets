@@ -324,6 +324,8 @@ const check = (name, ok, more) => {
       await press(page, '.block', 2); await page.waitForTimeout(120); check('the last letter first: it is heard, but the word is read from the left', (await heard(page)).slice(-1)[0] === 'l.t' && await page.evaluate(() => document.querySelector('.block.next').dataset.l) === 'c');
       await asks(page); await page.waitForFunction(() => window.petsHeard.includes('abc.which'));
       check('three sounds, three pictures, the sounds once more, and the question', (await heard(page)).slice(-10).join() === 'l.c,l.a,l.t,w.pig,w.cat,w.tent,l.c,l.a,l.t,abc.which', (await heard(page)).join());
+      await letter(page, 'spell', 'cat', ['pig', 'cat', 'tent']); await page.waitForFunction(() => window.petsHeard.includes('abc.blocks')); await page.evaluate(() => { window.petsHurry = 1; window.petsHeard.length = 0; }); for (const k of [0, 1, 2]) await press(page, '.block', k);
+      await page.waitForTimeout(200); const early = (await heard(page)).join(); await page.waitForFunction(() => window.petsHeard.length >= 3); check('three quick taps: each sound is heard to its end', early === 'l.c' && (await heard(page)).slice(0, 3).join() === 'l.c,l.a,l.t', early); await page.evaluate(() => { window.petsHurry = 5; }); await asks(page);
       await right(page); await page.waitForFunction(() => window.pets.app.state.abc.seen.cat); check('the word counts as read', (await state(page)).abc.seen.cat.ok === 1);
       for (const [w, h] of [[390, 844], [844, 390], [1180, 820], [820, 1180], [360, 640], [678, 820], [507, 820], [320, 568]]) {
         await page.setViewportSize({ width: w, height: h });
