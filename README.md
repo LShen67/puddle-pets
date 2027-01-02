@@ -51,16 +51,27 @@ Hold the small lock for two seconds. The page has four parts:
 
 - **Progress**: a chart of all 45 sums to ten (known well, getting there, still hard), the last seven days, the child's name for the sign on the house, some tips, and "Start all over".
 - **Sums**: how far they may go, and nap time.
-- **Voice**: voice and sounds on or off, a button to test the sound, and recordings of your own voice (see below).
+- **Voice**: voice, sounds and music on or off, a button to test the sound, and recordings of your own voice (see below).
 - **Sync**: the same pet on two devices (see below). When it needs you, there is a red dot on the lock, and the page opens here.
 
 Small fingers soon find the way out of an app. [Guided Access](https://support.apple.com/en-gb/111795) keeps an iPad or iPhone to one app, [app pinning](https://support.google.com/android/answer/9455138?hl=en-GB) an Android phone.
 
 Everything stays on the device, in the browser's own storage. There is no account, no advertising, nothing to buy, and nothing is sent anywhere, unless a grown-up switches on sync. Clearing the browser's data clears the pets as well.
 
+## Sounds and music
+
+All of it is made by the app (`band.js`): marimba, bells, ukulele, bass, shaker and hands. Nothing is a recording but the voices.
+
+- Every place counts with an instrument of its own, one step up for each friend. A number is seen, heard and played in the same moment: when the friend lands.
+- Each pet has its own little tune, each toy does something else, and coins climb as they are paid.
+- Soft music plays at home and in the shop, written for this game. There is none while something is counted. While somebody speaks it is about 26 dB quieter than the voice. Toddlers in a [study](https://pmc.ncbi.nlm.nih.gov/articles/PMC5113671) learned new words when the speaker was 10 dB louder than other talk in the room, but not with 5 dB.
+- Sounds belong to what happens. In children's story apps, [music and sounds that fit helped; games and hotspots beside the story distracted](https://pmc.ncbi.nlm.nih.gov/articles/PMC4647204).
+
 ## Your own voice
 
-A grown-up can record up to four sentences of five seconds each, such as "Well done!" with the child's name. One of them is heard after about every third right answer, and always after the fifth. A new one comes first. `voices.js` cuts off the silence and makes it as loud as the storyteller. The recordings are kept in the browser's own database on that device. They are never sent anywhere, and sync leaves them out.
+A grown-up can record up to four sentences of five seconds each, such as "Well done!" with the child's name. One of them is heard after about every third right answer, and always after the fifth. A new one comes first. `voices.js` cuts off the silence and makes it as loud as the storyteller. The recordings are kept in the browser's own database on that device.
+
+With sync on, "Share with your other devices" sends them to the same private repository as the pets, one file each, in `recordings/` (`share.js`). The other devices fetch them by themselves. Nothing is sent before that switch is on. Deleting a recording deletes it on all devices, but an older version stays in the history of the private repository, as with everything on GitHub.
 
 ## The same pet on two devices
 
@@ -70,7 +81,7 @@ Off until a grown-up switches it on ("Same pet on two devices", behind the lock)
 2. On the first device follow the steps there. They open GitHub's page for a fine-grained key with "Contents: Read and write" filled in. Choose "Only select repositories", pick that one, and paste the key in the app.
 3. Then "Add another device" shows a code for the camera of the other one. On an iPad the link opens in Safari, but the app on the Home Screen keeps its own data: copy the key there, and paste it in the app.
 
-Every device has its own full copy and works without the internet. A few seconds after a change, and when the app is opened, it puts together what was done on both since they last agreed (`merge.js`). Coins, meals and sums add up. Nothing that was bought is lost, and the same thing bought on both is paid for once. The nap is for the child, so it counts on every device. "Start all over" does as well: pets, coins, the name and all settings go. When a device is connected after one of them was started over, the app asks what shall count. Voice and sounds are set for each device. The key stays on the devices: it is never in the shared copy, and the code holds it in the part of the link that is not sent to a server.
+Every device has its own full copy and works without the internet. A few seconds after a change, and when the app is opened, it puts together what was done on both since they last agreed (`merge.js`). Coins, meals and sums add up. Nothing that was bought is lost, and the same thing bought on both is paid for once. The nap is for the child, so it counts on every device. "Start all over" does as well: pets, coins, the name and all settings go. When a device is connected after one of them was started over, the app asks what shall count. Voice, sounds and music are set for each device. The key stays on the devices: it is never in the shared copy, and the code holds it in the part of the link that is not sent to a server.
 
 ## The voice
 
@@ -87,12 +98,13 @@ Plain JavaScript modules, no build step.
 | `play.js` | One sum: the four places, the question, the shows |
 | `home.js` | The cover, choosing a pet, its home, the bath, the shop, paying, the party |
 | `grown.js` | The page for grown-ups |
-| `voices.js` | The family's own voices: recording them, and keeping them |
+| `voices.js`, `share.js` | The family's own voices: recording and keeping them, and sharing them between devices |
 | `sync.js`, `merge.js` | The same pet on two devices: the exchange with GitHub, and putting two copies together |
 | `vendor/qrcode.js` | Draws the code for the other device: QR Code Generator by Kazuhiko Arase, MIT licence |
 | `animals.js`, `props.js`, `scenes.js` | All the drawings |
 | `light.js` | Light and shade for them: every plain colour becomes round |
-| `audio.js` | The voice, and the sounds (made here, not recorded) |
+| `audio.js` | The voice, and the sound system of the device |
+| `band.js`, `sounds.js`, `music.js` | The instruments, what sounds when, and the music |
 | `stage.js` | Tapping, moving, the splash between two screens, and scenes that can be left at any moment |
 | `app.js` | What comes after what |
 | `sw.js`, `tools/stamp.mjs` | A copy for use without the internet. After changing any file run `node tools/stamp.mjs` |

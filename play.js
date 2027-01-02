@@ -219,15 +219,15 @@ export class Sum {
       const seat = this.seat(group, i);
       this.count += 1;
       const k = this.count;
-      if (!quick) { play('count', k); say(`n${k}`); }
-      if (this.sign) this.sign.textContent = this.help.together ? '' : String(k);
       play('hop');
       fly(el, this.theme === 'bus' ? seat : seat.firstElementChild, { high: this.theme === 'rocket' ? 0.12 : 0.3, ms: 430, turn: this.theme === 'rocket' ? 360 : 0 }).then(() => {
         if (!scene.on) return;
         el.remove();
         this.items = this.items.filter((x) => x !== el);
         seat.classList.remove('hide');
-        if (!this.help.together) seat.classList.add('told');
+        // the number is seen, heard and played in the same moment: when it lands
+        if (!quick) { seat.classList.add('told'); play('count', k, this.theme); say(`n${k}`); }
+        if (this.sign) this.sign.textContent = quick ? '' : String(k);
         this.landed(seat);
         inside += 1;
         if (inside === n) done();
@@ -258,7 +258,7 @@ export class Sum {
       if (this.theme === 'apples' || this.theme === 'rocket' || still()) popIn(el, i * 90);
       else animate(el, [{ transform: `translateX(${group ? w * 0.7 : -w * 0.7}px)` }, { transform: 'translateX(0)' }], 620 + i * 70, { ease: 'out' });
     });
-    play(this.theme === 'rocket' ? 'twinkle' : 'whoosh');
+    play({ rocket: 'twinkle', apples: 'rustle' }[this.theme] || 'steps', n);
     // who doesn't tap is helped: first by words, then by a hand
     scene.run(async () => {
       for (let help = 0; waiting.size;) {
@@ -269,6 +269,7 @@ export class Sum {
       this.point(null);
     });
     await scene.wait(all);
+    if (!this.help.together) await scene.wait(Math.max(0, counted(this.count) - 380));          // the last number is said to its end
   }
 
   landed(seat) {
@@ -299,7 +300,7 @@ export class Sum {
     el.querySelector('.tag').textContent = k;
     el.classList.add('told');
     bounce(el.firstElementChild);
-    play('count', k);
+    play('count', k, this.theme);
     say(`n${k}`);
     this.touched = Date.now();
   }
@@ -312,7 +313,7 @@ export class Sum {
       s.querySelector('.tag').textContent = i + 1;
       s.classList.add('told');
       bounce(s.firstElementChild);
-      play('count', i + 1);
+      play('count', i + 1, this.theme);
       say(`n${i + 1}`);
       await this.scene.wait(counted(i + 1));
     }
@@ -420,7 +421,9 @@ export class Sum {
     this.field.append(fact);
     this.fact = fact;
     this.aside();
-    [...fact.children].forEach((x, i) => popIn(x, i * 190));
+    // each part of it comes when it is said: "four and three makes seven" (measured in the recordings)
+    const spoken = lasts(`f${a}_${b}`);
+    [...fact.children].forEach((x, i) => popIn(x, spoken * [0, 0.15, 0.28, 0.4, 0.55][i]));
     this.palButton.classList.add('glad');
     bounce(this.palButton);
     const [x, y, z] = this.seats[0] ? [this.seats.slice(0, a), this.seats.slice(a), this.seats] : [[], [], []];
@@ -429,10 +432,10 @@ export class Sum {
     x.forEach((s) => bounce(s.firstElementChild));
     await scene.wait(long * 0.3);
     y.forEach((s) => bounce(s.firstElementChild));
-    await scene.wait(long * 0.38);
+    await scene.wait(long * 0.27);
     z.forEach((s) => { s.classList.add('glad'); bounce(s.firstElementChild); });
     if (this.sign) this.sign.textContent = total;
-    await scene.wait(long * 0.32 + 150);
+    await scene.wait(long * 0.43 + 150);
     for (const s of this.seats) s.classList.remove('told');
     // the tune comes when the sentence is over, and everybody dances to it, one after the other
     confetti(scene, 26);
@@ -459,7 +462,7 @@ export class Sum {
     const s = Math.min(150, area.w * 0.3, area.h * 0.34);
     const c = make('i.coinfly', { style: `width:${s}px;left:${goal.x + goal.w / 2 - s / 2}px;top:${area.y + area.h / 2 - s / 2}px` }, coin());
     this.field.append(c);
-    play('coin');
+    play('coin', this.done + 1);
     if (tell) say('coin');
     await scene.wait(animate(c, [{ transform: 'scale(0) rotate(-90deg)' }, { transform: 'scale(1.15) rotate(8deg)', offset: 0.6 }, { transform: 'scale(1) rotate(0)' }], 420, { ease: 'out' }));
     await scene.wait(tell ? 900 : 220);
@@ -467,7 +470,7 @@ export class Sum {
     c.remove();
     slot.classList.add('got');
     slot.innerHTML = coin();
-    play('clink');
+    play('clink', this.done);
     bounce(slot);
   }
 

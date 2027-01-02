@@ -31,7 +31,8 @@ const plain = (b64) => new TextDecoder().decode(Uint8Array.from(atob(b64.replace
 
 /**
  * host: { state() the live state, apply(next) -> was it kept?, free() may it be changed now?, shown() the status is another,
- *         before() called before each round -> false when the state is not kept on this device, store, storage, fetch, hidden(), locks }
+ *         before() called before each round -> false when the state is not kept on this device, store, storage, fetch, hidden(), locks,
+ *         share: the recordings, if there are any (share.js) }
  */
 export function createSync(host) {
   const { store } = host;
@@ -47,7 +48,8 @@ export function createSync(host) {
   const set = (s, w = '') => { status = s; words = w; host.shown(); };
   const isOn = () => { const st = load(); return !!(st.key && st.on); };
 
-  async function call(key, path, o = {}) {
+  /** o.none: is "not there" a good answer as well? */
+  async function call(key, path, { none = false, ...o } = {}) {
     let r; let said; let late;
     const stop = new AbortController();
     const ask = async () => { const a = await host.fetch(`${API}/repos/${store.owner}/${store.repo}${path}`, { cache: 'no-store', signal: stop.signal, ...o, headers: { Authorization: `Bearer ${key}`, Accept: 'application/vnd.github+json', ...(o.headers || {}) } }); return [a, a.ok ? await a.json() : await a.json().catch(() => null)]; };
@@ -57,7 +59,7 @@ export function createSync(host) {
     if (r.status === 401) throw new Trouble('The key has run out or was removed. Make a new one and paste it here.', 'key');
     if (r.status === 409 || (r.status === 422 && o.method)) throw new Trouble('Another device was saving too. It will try again.', 'again');
     if (r.status === 429 || (r.status === 403 && (r.headers.get('x-ratelimit-remaining') === '0' || r.headers.get('retry-after') || /rate limit/i.test((said && said.message) || '')))) throw new Trouble('GitHub asked the app to slow down. It will sync by itself later.', 'later');
-    if (r.status === 404 && path.startsWith(`/contents/${FILE}`) && !o.method) return null;
+    if (r.status === 404 && !o.method && (none || path.startsWith(`/contents/${FILE}`))) return null;
     if (r.status === 403 || r.status === 404) throw new Trouble(o.method ? 'The key can read the shared copy, but not change it. Make one with Contents set to "Read and write".' : `The key does not reach ${store.repo}. When you make it, choose "Only select repositories" and pick ${store.repo}.`, 'key');
     throw new Trouble('GitHub is not answering properly. It will try again later.', 'later');
   }
@@ -122,12 +124,22 @@ export function createSync(host) {
     if (news && !host.apply(last)) { keep(before); throw new Trouble('This device cannot save right now, so it did not sync.', 'broken'); }
     if (textOf(sharedOf(last)) !== textOf(shared)) soon();
   }
+  let tapes = null;                      // the recordings that are on their way
+  let more = false;
+  function recordings(force) {
+    if (!host.share || host.hidden()) return;
+    if (tapes) { more = more || force; return; }
+    const st = load();
+    let sure = false;                    // is the repository still private? Or else no voice goes there
+    const ask = async (path, o = {}) => { if (!isOn() || load().key !== st.key) throw new Trouble('', 'later'); if (o.method && !sure) { await checkStore(st.key); sure = true; } return call(st.key, path, o); };
+    tapes = alone(() => host.share.round(ask, force), `${KEPT}-recordings`).catch(() => {}).then(() => { tapes = null; if (more) { more = false; recordings(true); } });
+  }
   /** Two windows on one device take turns. One that was put to sleep in the middle may never come to an end: then this one says so. */
-  async function alone(fn) {
+  async function alone(fn, name = KEPT) {
     if (!host.locks) return fn();
     const stop = new AbortController();
     const late = setTimeout(() => stop.abort(), (host.patience || PATIENCE) * 1.5);
-    try { return await host.locks.request(KEPT, { signal: stop.signal }, () => { clearTimeout(late); return fn(); }); } catch (err) { throw stop.signal.aborted ? new Trouble('The game is open twice on this device. Close the other window, and it will sync.', 'later') : err; } finally { clearTimeout(late); }
+    try { return await host.locks.request(name, { signal: stop.signal }, () => { clearTimeout(late); return fn(); }); } catch (err) { throw stop.signal.aborted ? new Trouble('The game is open twice on this device. Close the other window, and it will sync.', 'later') : err; } finally { clearTimeout(late); }
   }
 
   /** One sync. -> '' when it worked, or what is wrong */
@@ -146,6 +158,7 @@ export function createSync(host) {
           }
         }
         set('idle');
+        recordings(force);               // the pets are safe now. The voices come after them, and nobody waits for those
         return '';
       } catch (err) {
         const text = err.kind ? err.message : 'Something went wrong. It will try again later.';
@@ -164,6 +177,8 @@ export function createSync(host) {
 
   return {
     store, isOn, now,
+    /** When the recordings that are on their way have arrived */
+    recordings: async () => { while (tapes) await tapes; },
     key: () => load().key || '',
     status: () => ({ on: isOn(), status, words, at: load().at || 0 }),
     changed: soon,
@@ -199,6 +214,6 @@ export function createSync(host) {
       return wrong && !(isOn() && status === 'waiting') ? wrong : '';
     },
     /** Stops here. The pets stay, on this device and in the shared copy. */
-    leave() { clearTimeout(timer); timer = null; host.storage.removeItem(KEPT); set('idle'); },
+    leave() { clearTimeout(timer); timer = null; host.storage.removeItem(KEPT); if (host.share) host.share.leave(); set('idle'); },
   };
 }

@@ -427,6 +427,9 @@ dialog ul { margin: 0 0 8px; padding-left: 20px; display: grid; gap: 7px; }
 #g-mine #g-record { background: var(--yellow); }
 #g-mine #g-record.on { background: var(--red); color: #fff; }
 #g-mine-say { margin-top: 8px; }
+#g-share-box { display: flex; gap: 10px; margin: 12px 0 6px; padding: 10px 12px; border-radius: 14px; background: #fff; cursor: pointer; }
+#g-share-box b { display: block; font-weight: 800; }
+#g-mine .both { align-self: center; color: var(--green-2); font-size: 14px; font-weight: 700; }
 /* the same pet on two devices */
 .lock.bad::after { content: ""; position: absolute; right: 4px; top: 4px; width: 12px; height: 12px; border-radius: 50%; background: var(--red); box-shadow: 0 0 0 2px #fff; }
 #g-sync ol { margin: 0 0 10px; padding-left: 22px; display: grid; gap: 7px; }

@@ -58,6 +58,7 @@ export function grownUps(app, invited = '') {
     d.querySelector(`[name="g-nap"][value="${s.set.nap}"]`).checked = true;
     $('g-voice').checked = s.set.voice;
     $('g-sounds').checked = s.set.sounds;
+    $('g-music').checked = s.set.music;
     $('g-wake').hidden = !asleep(s);
     const knows = Object.values(s.seen).filter((x) => level(x) === 3).length;
     const top = [3, 5, 5, 7, 10, 10, 10][s.stage];
@@ -87,22 +88,23 @@ export function grownUps(app, invited = '') {
     });
     $('g-name').addEventListener('input', () => { app.state.set.name = $('g-name').value.trim(); app.save(); });
     d.addEventListener('change', (ev) => {
-      if (ev.target.id === 'g-name' || ev.target.id === 'g-key') return;             // kept while typing. And Safari loses the next tap when the page is drawn anew under the finger
+      if (['g-name', 'g-key', 'g-share'].includes(ev.target.id)) return;             // kept while typing. And Safari loses the next tap when the page is drawn anew under the finger
       const s = app.state;
       if (ev.target.name === 'g-upto') { s.set.upto = ev.target.value === 'grow' ? 'grow' : +ev.target.value; const was = s.stage; s.stage = within(before.stage, s.set.upto); const same = s.stage === before.stage; s.run = same ? before.run : 0; s.slips = same ? before.slips : 0; if (was !== s.stage) app.forget(); }
       if (ev.target.name === 'g-nap') s.set.nap = +ev.target.value;
       if (ev.target.id === 'g-voice') s.set.voice = ev.target.checked;
       if (ev.target.id === 'g-sounds') s.set.sounds = ev.target.checked;
+      if (ev.target.id === 'g-music') s.set.music = ev.target.checked;
       app.save();
       app.heard();
       const keep = d.scrollTop; draw(); d.scrollTop = keep;
     });
     $('g-wake').addEventListener('click', () => { wakeUp(app.state); app.save(); draw(); });
     $('g-reset').addEventListener('click', () => {
-      if (!sure) { sure = Date.now(); $('g-reset').textContent = `Really? Pets, coins, the name and all settings go${app.sync.isOn() ? ', on every device' : ''}${takes ? `, and your ${takes === 1 ? 'recording' : 'recordings'} on this one` : ''}. Tap again`; return; }
+      if (!sure) { sure = Date.now(); $('g-reset').textContent = `Really? Pets, coins, the name and all settings go${app.sync.isOn() ? ', on every device' : ''}${takes.length ? `, and your ${takes.length === 1 ? 'recording' : 'recordings'}${takes.some((v) => app.share.known(v.name)) ? '' : ' on this one'}` : ''}. Tap again`; return; }
       if (Date.now() - sure < 1000) return;            // a double tap is not an answer: nobody has read the question yet
       app.reset(fresh());
-      if (takes) removeAll().then(() => showTakes(), () => {});
+      if (takes.length) { const names = takes.map((v) => v.name); removeAll().then(() => { app.share.deleted(names); app.sync.changed(); return showTakes(app); }).catch(() => {}); }
       before = null; remember();
       draw();
       $('g-reset').textContent = app.sync.isOn() ? 'Done. The other device follows when it is open' : 'Done. Everything is new';
@@ -111,7 +113,7 @@ export function grownUps(app, invited = '') {
     d.addEventListener('close', () => { $('g-key').value = ''; $('g-qr').hidden = true; $('g-code').replaceChildren(); $('g-heard').textContent = ''; if (taking) taking.cancel(); app.back(); });
     syncing(app, draw);
     hearing();
-    recording();
+    recording(app);
   }
   app.hold();
   draw();
@@ -120,7 +122,7 @@ export function grownUps(app, invited = '') {
   part(invited || app.sync.status().status === 'trouble' ? 'sync' : 'progress');
   drawSync(app, invited);
   $('g-mine-say').textContent = '';
-  showTakes().catch(() => {});
+  showTakes(app).catch(() => {});
   return state;
 }
 
@@ -134,23 +136,34 @@ function hearing() {
 }
 
 // ---- the family's own voices ----
-let takes = 0;                           // how many there are
+let takes = [];                          // all there are
 let taking = null;                       // the one that is being recorded
-async function showTakes() {
+async function showTakes(app) {
   const list = await kept();
   setOwn(list);
-  takes = list.length;
-  $('g-record').hidden = takes >= MOST && !taking;
-  $('g-takes').replaceChildren(...list.map(({ id, seconds }, i) => {
+  takes = list;
+  $('g-record').hidden = takes.length >= MOST && !taking;
+  $('g-takes').replaceChildren(...list.map(({ id, name, seconds }, i) => {
+    const everywhere = app.share.known(name);
     const hear = make('button', { type: 'button', 'aria-label': `Listen to recording ${i + 1}` }, `▶ Recording ${i + 1} <small>${Math.max(1, Math.round(seconds))} s</small>`);
     const gone = make('button.gone', { type: 'button', 'aria-label': `Delete recording ${i + 1}` }, '×');
     hear.addEventListener('click', () => hearOwn(id));
-    gone.addEventListener('click', () => { if (!gone.dataset.sure) { gone.dataset.sure = '1'; gone.textContent = 'Delete?'; return; } remove(id).then(showTakes, () => {}); });
-    return make('div.take', {}, [hear, gone]);
+    gone.addEventListener('click', () => { if (!gone.dataset.sure) { gone.dataset.sure = '1'; gone.textContent = everywhere ? 'Delete everywhere?' : 'Delete?'; return; } remove(id).then(() => { app.share.deleted([name]); app.sync.changed(); return showTakes(app); }).catch(() => {}); });
+    return make('div.take', {}, [hear, gone, ...(everywhere ? [make('span.both', {}, '✓ shared')] : [])]);
   }));
+  drawShare(app);
 }
-function recording() {
+function drawShare(app) {
+  const on = app.sync.isOn();
+  const waiting = takes.filter((v) => !app.share.known(v.name)).length;
+  $('g-share-box').hidden = !on;
+  $('g-share').checked = app.share.on();
+  $('g-share-say').textContent = !on ? (takes.length ? 'To hear them on your other device as well, switch on Sync first.' : '') : !app.share.on() || !waiting ? '' : app.share.failed() ? 'They could not be sent just now. The app tries again by itself.' : 'They are on their way …';
+}
+function recording(app) {
   const b = $('g-record');
+  $('g-share').addEventListener('change', () => { app.share.share($('g-share').checked); drawShare(app); if ($('g-share').checked) app.sync.now(); });
+  document.addEventListener('shared', (ev) => { if (!$('grown').open) return; if (ev.detail || takes.some((v) => !v.name || app.share.known(v.name))) { if (!$('g-takes').querySelector('[data-sure]')) showTakes(app).catch(() => {}); } else drawShare(app); });
   const say = (text) => { $('g-mine-say').textContent = text; };
   b.addEventListener('click', async () => {
     if (taking) { taking.stop(); return; }
@@ -158,13 +171,13 @@ function recording() {
     const mine = taking = record((s) => { b.textContent = `Stop (${s})`; b.classList.add('on'); say('Speak now: "Well done!"'); });
     try {
       const pcm = await mine.sound;
-      if (!pcm) { if ($('grown').open) say('Nothing was heard. Hold the device closer, and try again.'); } else { newOwn(await add(pcm)); say('Done. Tap ▶ to listen. It is heard after the next right answer, and then now and again.'); }
+      if (!pcm) { if ($('grown').open) say('Nothing was heard. Hold the device closer, and try again.'); } else { newOwn(await add(pcm)); app.share.made(); app.sync.changed(); say('Done. Tap ▶ to listen. It is heard after the next right answer, and then now and again.'); }
     } catch (err) {
       say(err.name === 'NotAllowedError' ? 'The microphone is not allowed for this app. Allow it in the settings of this device or browser, and try again.' : err.name === 'NotFoundError' ? 'No microphone was found.' : err.name === 'NotSupportedError' ? 'This browser cannot record.' : 'That did not work. Please try again.');
     }
     taking = null;
     b.textContent = 'Record'; b.classList.remove('on');
-    await showTakes().catch(() => {});
+    await showTakes(app).catch(() => {});
   });
   document.addEventListener('visibilitychange', () => { if (document.hidden && taking) taking.cancel(); });
 }
@@ -180,6 +193,7 @@ function drawSync(app, invited) {
   $('g-sync-off').hidden = on && !bad;
   $('g-sync-say').textContent = !on ? '' : status === 'busy' ? 'Syncing…' : status === 'idle' ? `Sync is on. ${ago(at)}` : words;
   $('g-sync-say').classList.toggle('bad', bad);
+  drawShare(app);
   if (invited === undefined) return;
   $('g-sync-wrong').textContent = '';
   $('g-ask').hidden = true;

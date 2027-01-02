@@ -4,15 +4,15 @@
 
 import { FULL, priceOf, read, ROUND } from './state.js';
 
-/** What the devices share: all but the voice and the sounds, which each device has for itself. */
-export function sharedOf(s) { const c = JSON.parse(JSON.stringify(s)); delete c.set.voice; delete c.set.sounds; return c; }
+/** What the devices share: all but whether voice, sounds and music are on, which each device has for itself. */
+export function sharedOf(s) { const c = JSON.parse(JSON.stringify(s)); delete c.set.voice; delete c.set.sounds; delete c.set.music; return c; }
 /** The same content gives the same text, whatever order it was written in. */
 export const textOf = (x) => JSON.stringify(x, (k, v) => (v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.keys(v).sort().map((n) => [n, v[n]])) : v));
 const same = (a, b) => textOf(a) === textOf(b);
 
 /** -> the state for this device. base null: they never agreed on anything, so each keeps the best of both. */
 export function merge(base, mine, theirs) {
-  const own = { voice: mine.set.voice, sounds: mine.set.sounds };
+  const own = { voice: mine.set.voice, sounds: mine.set.sounds, music: mine.set.music };
   const done = (s) => read(JSON.stringify({ ...s, set: { ...s.set, ...own } }));
   // somebody started all over: then that counts, on every device
   if (base && mine.born !== theirs.born) return done(mine.born > theirs.born ? mine : theirs);

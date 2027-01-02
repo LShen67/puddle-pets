@@ -25,7 +25,7 @@ export const fresh = () => ({
   chosen: '', won: 0, pets: [], at: 0, own: [],
   rounds: 0, sums: 0, go: 0, goAt: 0, nap: 0, days: {},
   born: 0,                               // when a grown-up last started all over
-  set: { name: '', upto: 'grow', nap: 3, voice: true, sounds: true },
+  set: { name: '', upto: 'grow', nap: 3, voice: true, sounds: true, music: true },
 });
 
 const whole = (x, low, high) => Number.isInteger(x) && x >= low && x <= high;
@@ -42,7 +42,7 @@ export function read(text) {
   if (typeof set.name === 'string') s.set.name = set.name.slice(0, 20);
   if (['grow', 5, 10].includes(set.upto)) s.set.upto = set.upto;
   if ([0, 2, 3, 5].includes(set.nap)) s.set.nap = set.nap;
-  for (const x of ['voice', 'sounds']) if (typeof set[x] === 'boolean') s.set[x] = set[x];
+  for (const x of ['voice', 'sounds', 'music']) if (typeof set[x] === 'boolean') s.set[x] = set[x];
   if (whole(k.stage, 0, STAGES.length - 1)) s.stage = k.stage;
   s.stage = within(s.stage, s.set.upto);
   for (const [key, x] of Object.entries(k.seen || {})) {

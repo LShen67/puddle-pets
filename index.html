@@ -78,16 +78,19 @@
       <section class="switches">
         <label><input type="checkbox" id="g-voice"><span>Voice</span></label>
         <label><input type="checkbox" id="g-sounds"><span>Sounds</span></label>
+        <label><input type="checkbox" id="g-music"><span>Music</span></label>
         <button type="button" id="g-hear">Test the sound</button>
         <p id="g-heard" class="note" role="status"></p>
       </section>
 
       <section id="g-mine">
         <h3>Your own voice</h3>
-        <p class="note">Say "Well done!" with the child's name. Your voice is heard after some of the right answers, and always after the fifth. Up to four recordings of five seconds: everybody in the family can have one. They stay on this device.</p>
+        <p class="note">Say "Well done!" with the child's name. Your voice is heard after some of the right answers, and always after the fifth. Up to four recordings of five seconds: everybody in the family can have one. They stay on this device, unless you share them.</p>
         <div id="g-takes"></div>
         <button type="button" id="g-record">Record</button>
         <p id="g-mine-say" class="note" role="status"></p>
+        <label id="g-share-box" hidden><input type="checkbox" id="g-share"><span><b>Share with your other devices</b>Your recordings then go to your private place on GitHub, next to the pets, and your other devices fetch them from there.</span></label>
+        <p id="g-share-say" class="note" role="status"></p>
       </section>
     </div>
 

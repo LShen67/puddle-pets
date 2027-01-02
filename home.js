@@ -112,6 +112,8 @@ export class Title extends Screen {
 
 // ---- who comes home with me? ----
 export class Who extends Screen {
+  get music() { return 'home'; }
+
   constructor(host, app) {
     super(host, 'who.sky-day', homePlace(false, '', false));
     const grid = make('div.picks');
@@ -124,7 +126,7 @@ export class Who extends Screen {
         this.quiet();
         for (const x of grid.children) { x.classList.toggle('on', x === b); x.querySelector('.animal').classList.toggle('glad', x === b); }
         chosen = kind;
-        play('hop');
+        play('pet', kind);
         animate(b.querySelector('.sit'), [{ transform: 'translateY(0)' }, { transform: 'translateY(-24%)' }, { transform: 'translateY(0)' }], 420, { ease: 'out' });
         if (yes.disabled) { yes.disabled = false; popIn(yes); }
         const mine = this.turn = {};
@@ -155,6 +157,8 @@ const SPOT = {
 const MUD = [[30, 30, 24], [64, 22, 20], [76, 42, 17], [20, 50, 16], [40, 72, 24], [66, 74, 20], [52, 54, 15]];   // on the pet: left, top, width in %
 
 export class Home extends Screen {
+  get music() { return this.napping ? 'night' : 'home'; }
+
   /** got: what was just bought; grew: and it was the meal that makes the pet bigger; hello: say hello first; calm: see hushed */
   constructor(host, app, { got = null, grew = false, hello = false, calm = false } = {}) {
     const s = app.state;
@@ -264,7 +268,7 @@ export class Home extends Screen {
       const row = make('div.others');
       s.pets.forEach((p, i) => {
         const b = make(`button.head${i === s.at ? '.on' : ''}`, { 'aria-label': p.kind }, petPicture(p, { crop: 'head' }));
-        onTap(b, () => { const now = s.pets.indexOf(p); if (now === s.at || now < 0 || this.leaving) return; s.at = now; app.save(); play('hop'); app.home(false); });
+        onTap(b, () => { const now = s.pets.indexOf(p); if (now === s.at || now < 0 || this.leaving) return; s.at = now; app.save(); play('pet', p.kind); app.home(false); });
         row.append(b);
       });
       this.field.append(row);
@@ -308,7 +312,7 @@ export class Home extends Screen {
     clearTimeout(this.gladly);
     this.gladly = setTimeout(() => a.classList.remove('glad'), 1100);
     bounce(this.body);
-    play('giggle');
+    play('stroke', this.pet.kind);
     const r = this.buddy.getBoundingClientRect();
     const h = make('i.bit', { style: `left:${r.left + r.width * (0.25 + Math.random() * 0.5) - this.el.getBoundingClientRect().left}px;top:${r.top + r.height * 0.2}px;width:34px;height:34px` }, heart());
     this.el.append(h);
@@ -318,7 +322,8 @@ export class Home extends Screen {
 
   toy(id, b) {
     const { body } = this;
-    if (id === 'drum') { play('drum'); wobble(b); } else if (id === 'ball') { play('boing'); animate(b, [{ transform: 'translateY(0)' }, { transform: 'translateY(-130%) rotate(160deg)', easing: 'ease-in' }, { transform: 'translateY(0) rotate(300deg)', easing: 'ease-out' }, { transform: 'translateY(-45%) rotate(340deg)', easing: 'ease-in' }, { transform: 'translateY(0) rotate(360deg)' }], 1100); } else if (id === 'pinwheel') { play('whoosh'); animate(b.querySelector('.spin'), [{ transform: 'rotate(0)' }, { transform: 'rotate(1440deg)' }], 1800, { ease: 'out' }); } else { play('hop'); bounce(b); }
+    play('toy', id);
+    if (id === 'drum') { wobble(b); } else if (id === 'ball') { animate(b, [{ transform: 'translateY(0)' }, { transform: 'translateY(-130%) rotate(160deg)', easing: 'ease-in' }, { transform: 'translateY(0) rotate(300deg)', easing: 'ease-out' }, { transform: 'translateY(-45%) rotate(340deg)', easing: 'ease-in' }, { transform: 'translateY(0) rotate(360deg)' }], 1100); } else if (id === 'pinwheel') { animate(b.querySelector('.spin'), [{ transform: 'rotate(0)' }, { transform: 'rotate(1440deg)' }], 1800, { ease: 'out' }); } else { bounce(b); }
     animate(body, [{ transform: 'translateY(0)' }, { transform: 'translateY(-14%)' }, { transform: 'translateY(0)' }], 420, { ease: 'out', delay: 120 });
     say(`i.${id}`);
   }
@@ -426,6 +431,8 @@ export class Home extends Screen {
 // ---- the shop ----
 const SIGN = { food: 'apple', toys: 'ball', wear: 'partyhat', garden: 'flowers' };
 export class Shop extends Screen {
+  get music() { return 'shop'; }
+
   constructor(host, app, shelf = 'food', calm = false) {
     super(host, 'shop');
     Object.assign(this, { app, calm, s: app.state });
@@ -433,7 +440,7 @@ export class Shop extends Screen {
     const back = make('button.round.small.home', { 'aria-label': 'Back home' }, ICON.home);
     onTap(back, () => { play('tap'); app.home(false); });
     this.customer = make('button.customer', { 'aria-label': 'Your pet' });
-    onTap(this.customer, () => { play('giggle'); bounce(this.customer.firstElementChild); });
+    onTap(this.customer, () => { play('stroke', petOf(this.s).kind); bounce(this.customer.firstElementChild); });
     const purse = make('button.bankbox', { 'aria-label': `${this.s.coins} coins` }, `${bank()}<b>${this.s.coins}</b>`);
     onTap(purse, () => { bounce(purse.firstElementChild); play('clink'); say(this.s.coins ? `n${this.s.coins}` : 'letsplay'); });
     this.tabs = make('div.tabs');
@@ -544,13 +551,15 @@ export class Pay extends Screen {
         busy = busy.then(async () => {
           if (!scene.on) return;
           const slot = slots.children[mine - 1];
-          play('coin'); say(`n${mine}`);
+          play('coin', mine);
           bounce(pig.firstElementChild, 300);
-          fly(c.firstElementChild, slot, { high: 0.2, ms: 380, turn: 360 }).then(() => { if (!scene.on) return; c.style.visibility = 'hidden'; slot.innerHTML = coin(); slot.classList.add('got'); play('clink'); bounce(slot); });
+          fly(c.firstElementChild, slot, { high: 0.2, ms: 380, turn: 360 }).then(() => { if (!scene.on) return; c.style.visibility = 'hidden'; slot.innerHTML = coin(); slot.classList.add('got'); play('clink', mine); say(`n${mine}`); bounce(slot); });          // (said when it is in)
           await scene.wait(counted(mine));
           if (mine < price) return;
           paid = true;
-          await scene.wait(260);
+          await scene.wait(380);               // it was said later than it was tapped, by as long as the coin flies
+          play('till');
+          await scene.wait(520);
           play('hooray');
           ware.classList.add('sold');
           till.classList.add('open');
@@ -597,9 +606,9 @@ async function pour(screen, n, into, each) {
       screen.point(null);
       queue = queue.then(async () => {
         k += 1;
-        play('coin'); say(`n${k}`);
+        play('coin', k);
         const mine = k;
-        fly(c.firstElementChild, into(), { high: 0.3, ms: 460, turn: 360 }).then(() => { if (!scene.on) return; c.style.visibility = 'hidden'; play('clink'); each(mine); if (mine === n) done(); });
+        fly(c.firstElementChild, into(), { high: 0.3, ms: 460, turn: 360 }).then(() => { if (!scene.on) return; c.style.visibility = 'hidden'; play('clink', mine); say(`n${mine}`); each(mine); if (mine === n) done(); });
         await scene.wait(counted(k));
       }).catch(() => {});
     };
@@ -610,7 +619,7 @@ async function pour(screen, n, into, each) {
   }
   scene.run(async () => { while (waiting.length) { await scene.wait(400); const quiet = Date.now() - last; if (quiet > 3400 && waiting.length === n) screen.point(waiting[0]); if (quiet > 7000) waiting[0].go(); } });
   await scene.wait(all);
-  await scene.wait(450);
+  await scene.wait(counted(n) + 100);
   row.remove();
 }
 

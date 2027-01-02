@@ -1,6 +1,6 @@
 // Puddle Pets: the program. It remembers, goes from one screen to the next, and keeps small hands from leaving by accident.
 
-import { APPLE, load, play, setOwn, settings, sleep, wake } from './audio.js';
+import { APPLE, load, mood, newOwn, play, setOwn, settings, sleep, wake, withMusic } from './audio.js';
 import { Home, Party, Pay, petPicture, Shop, Title, Who } from './home.js';
 import { grownUps, lock } from './grown.js';
 import { Sum, THEMES } from './play.js';
@@ -8,7 +8,8 @@ import { asleep, bringHome, buy, canBuy, count, earn, friendsOf, owns, petOf, re
 import { nobody, opens, still } from './stage.js';
 import { learn, nextSum } from './sums.js';
 import { createSync, keyIn, storeOf } from './sync.js';
-import { kept as voices } from './voices.js';
+import { createShare } from './share.js';
+import { call, drop, kept as voices, take } from './voices.js';
 
 const SAVED = 'puddle-pets';
 const host = document.getElementById('host');
@@ -27,6 +28,7 @@ const app = {
   heard() { settings(app.state.set); },
   lock: () => lock(() => grownUps(app), sync.status().status === 'trouble'),
   get sync() { return sync; },
+  get share() { return share; },
 
   /** Takes the old screen away and puts the new one up. quick: without the splash between them, when it is the same place drawn anew */
   show(make, quick = false) {
@@ -36,6 +38,7 @@ const app = {
     for (const x of host.querySelectorAll('.past, .water')) x.remove();          // somebody was quicker than the splash
     app.now = make();
     if (old && !quick && !still() && !document.hidden) opens(host, old.el);
+    mood(app.now.music || '');
   },
 
   title() { app.show(() => new Title(host, app)); },
@@ -106,14 +109,21 @@ const app = {
   /** A grown-up changed how big the sums may be: the one that waits is not from that list any more. */
   forget() { if (app.going) app.going.sum = null; },
   /** While the grown-ups' page is open, the game stands still. When it closes, the screen begins once more. */
-  hold() { if (app.now) { app.now.end(); app.now = null; } settings({ voice: false, sounds: false }); },
+  hold() { if (app.now) { app.now.end(); app.now = null; } mood(''); settings({ voice: false, sounds: false, music: false }); },
   back() { app.heard(); if (app.now) return; if (petOf(app.state)) app.home(false); else app.title(); },
   reset(state) { app.state = { ...state, born: Math.max(Date.now(), app.state.born + 1) }; app.going = null; app.shelf = 'food'; app.save(); },
 };
 
 // ---- the other device: what was done there arrives here ----
+const local = { getItem: (k) => localStorage.getItem(k), setItem: (k, v) => localStorage.setItem(k, v), removeItem: (k) => localStorage.removeItem(k) };
+/** The family's own voices: shared when a grown-up wants it. One that has just come is the next to be heard. */
+const share = createShare({
+  storage: local,
+  voices: { list: voices, name: call, save: async (...x) => { const id = await take(...x); if (id) newOwn(id); }, drop },
+  shown(news) { if (news) voices().then(setOwn, () => {}); document.dispatchEvent(new CustomEvent('shared', { detail: news })); },
+});
 const sync = createSync({
-  store: storeOf(location.hostname), storage: { getItem: (k) => localStorage.getItem(k), setItem: (k, v) => localStorage.setItem(k, v), removeItem: (k) => localStorage.removeItem(k) }, locks: navigator.locks, fetch: (...x) => fetch(...x), hidden: () => document.hidden,
+  store: storeOf(location.hostname), storage: local, share, locks: navigator.locks, fetch: (...x) => fetch(...x), hidden: () => document.hidden,
   before: () => { catchUp(); return !lost || app.keep(); },
   state: () => app.state,
   // not while coins are being counted on the screen: they would not be right any more. And a page that lies behind only sends:
@@ -201,6 +211,7 @@ setInterval(async () => {
 
 app.heard();
 load();
+withMusic(() => !nobody());
 voices().then(setOwn, () => { /* no storage, no voices */ });
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});      // so that the pets are not cleared away
 app.title();

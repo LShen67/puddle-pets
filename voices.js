@@ -1,5 +1,5 @@
 // Puddle Pets: the family's own voices. A grown-up records "Well done!", and the child hears it after some right answers.
-// The recordings stay in this browser's own storage. They are never sent anywhere, and the sync doesn't know them.
+// The recordings are kept in this browser's own storage. They leave it only when a grown-up shares them (share.js).
 
 import { afterMic, beforeMic, unpacker } from './audio.js';
 
@@ -51,12 +51,25 @@ async function ask(mode, what) {
   const q = what(t.objectStore('voices'));
   return new Promise((ok, no) => { t.oncomplete = () => ok(q.result); t.onerror = () => no(t.error); t.onabort = () => no(t.error); });
 }
-/** -> [{ id, pcm, seconds }], the oldest first */
+/** -> [{ id, name, pcm, rate, seconds }], the oldest first. name: what it is called on all devices; '' when it was never shared */
 export async function kept() {
   const [ids, all] = [await ask('readonly', (s) => s.getAllKeys()), await ask('readonly', (s) => s.getAll())];
-  return ids.map((id, i) => ({ id, pcm: new Int16Array(all[i]), seconds: all[i].byteLength / 2 / unpacker().sampleRate }));
+  const rate = unpacker().sampleRate;
+  // (the first ones were kept without a name)
+  return ids.map((id, i) => { const { name = '', pcm } = all[i] instanceof ArrayBuffer ? { pcm: all[i] } : all[i]; return { id, name, pcm: new Int16Array(pcm), rate, seconds: pcm.byteLength / 2 / rate }; });
 }
-export const add = (pcm) => ask('readwrite', (s) => s.add(pcm.buffer.slice(pcm.byteOffset, pcm.byteOffset + pcm.byteLength)));
+const bytes = (pcm) => pcm.buffer.slice(pcm.byteOffset, pcm.byteOffset + pcm.byteLength);
+export const add = (pcm, name = '') => ask('readwrite', (s) => s.add({ name, pcm: bytes(pcm) }));
+/** Gives it the name it has on all devices. */
+export async function call(id, name) { const v = (await kept()).find((x) => x.id === id); if (v) await ask('readwrite', (s) => s.put({ name, pcm: bytes(v.pcm) }, id)); }
+/** One that comes from another device, which may have worked at another rate. */
+export async function take(name, pcm, rate) {
+  if ((await kept()).some((v) => v.name === name)) return null;
+  const here = unpacker().sampleRate;
+  const out = rate === here ? pcm : Int16Array.from({ length: Math.floor((pcm.length * here) / rate) }, (_, i) => { const x = (i * rate) / here; const k = Math.floor(x); return pcm[k] + ((pcm[k + 1] || 0) - pcm[k]) * (x - k); });
+  return add(out, name);
+}
+export async function drop(name) { for (const v of await kept()) if (v.name === name) await remove(v.id); }
 export const remove = (id) => ask('readwrite', (s) => s.delete(id));
 export const removeAll = () => ask('readwrite', (s) => s.clear());
 
