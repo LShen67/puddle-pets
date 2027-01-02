@@ -179,6 +179,21 @@ const check = (name, ok, more) => {
       await page.evaluate(() => { window.log.length = 0; window.pets.app.pay('teddy', 'shop'); }); await page.waitForTimeout(600); for (let i = 0; i < 4; i += 1) await press(page, '.purse .coinb', i); await page.waitForSelector('.till.open', { timeout: 15000 }); a = await apart(); check('paying: each coin is counted when it is in the till', a.length === 4 && a.every((x) => Math.abs(x) < 130), a.join());
     }, { hurry: 1 }),
 
+    'finding the number': () => run('finding the number', PHONE, HOME({ stage: 6 }), async (page) => {
+      await enter(page); const asked = () => page.waitForFunction(() => window.pets.app.now.finding && !window.pets.app.now.busy, null, { timeout: 15000 }); const over = () => page.waitForSelector('.fact', { state: 'attached', timeout: 6000 }).then(() => true, () => false);
+      for (const theme of ['puddle', 'apples', 'bus', 'rocket']) {
+        await put(page, theme, 5, 4); await everybodyIn(page); await page.waitForFunction(() => window.pets.app.now.asking); await press(page, '.card[data-n="8"]'); await asked();
+        await press(page, '.seat', 2); await page.waitForTimeout(60); const s = await page.evaluate(() => [window.petsHeard.slice(-1)[0], document.querySelectorAll('.told').length, window.pets.app.now.asking]); check(`${theme}: another friend says its number, and keeps it`, s.join() === 'n3,9,true', s.join());
+        await press(page, '.seat', 8); check(`${theme}: "find number nine", and the nine on a friend is found`, await over());
+      }
+      // whoever knows it while they are still counted is not made to wait; but a whole hand on two cards is no answer
+      await put(page, 'puddle', 5, 4); await everybodyIn(page); await page.waitForFunction(() => window.pets.app.now.asking); await press(page, '.card[data-n="8"]'); await press(page, '.card[data-n="9"]'); check('two cards at once are no answer', await page.evaluate(() => window.pets.app.now.asking && !document.querySelector('.card.yes')));
+      await page.waitForFunction(() => window.pets.app.now.open); await press(page, '.card[data-n="9"]'); check('the right card counts while they are still counted', await over()); await page.waitForTimeout(400); check('and nobody counts on', !(await heard(page)).slice(-3).some((x) => /^n\d|^find/.test(x)), (await heard(page)).slice(-4).join());
+      // nobody answers at all: it is counted aloud, the number is asked for, and then a hand shows the card
+      await put(page, 'rocket', 5, 4); await everybodyIn(page); await page.waitForFunction(() => window.pets.app.now.asking); const real = await page.evaluate(() => { window.skip = 0; const now = Date.now; Date.now = () => now() + window.skip; return 1; }); for (let i = 0; i < 60 && real && !(await page.locator('.sum .hand').count()); i += 1) { await page.evaluate(() => { if (!window.pets.app.now.counting) window.skip += 9000; }); await page.waitForTimeout(160); if (await page.evaluate(() => window.skip > 54e3)) break; }
+      check('a hand shows the right card in the end', await page.evaluate(() => { const h = document.querySelector('.hand'); const c = document.querySelector('.card[data-n="9"]'); if (!h || !c) return false; const a = h.getBoundingClientRect(); const b = c.getBoundingClientRect(); return a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top; })); await press(page, '.seat', 8); check('and the friend counts there as well', await over());
+    }),
+
     'the music': () => run('the music', PHONE, HOME({ coins: 6 }), async (page) => {
       const song = () => page.evaluate(() => import('./music.js').then((m) => m.playing())); const till = (x) => page.waitForFunction(async (w) => (await import('./music.js')).playing() === w, x, { timeout: 6000 });
       await enter(page); await till('home'); check('soft music at home', true); await page.evaluate(() => window.pets.app.shop()); await till('shop'); check('another tune in the shop', true);

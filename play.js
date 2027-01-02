@@ -296,6 +296,14 @@ export class Sum {
 
   /** During the question: each one that is tapped is counted again. */
   recount(el) {
+    // "Can you find number nine?" It is on a friend as well as on a card, and whoever taps it there has found it.
+    if (this.asking && this.finding && el.classList.contains('told')) {
+      const n = +el.querySelector('.tag').textContent;
+      this.touched = Date.now();
+      if (n === this.finding) { this.found(el); return; }
+      bounce(el.firstElementChild); play('count', n, this.theme); say(`n${n}`);
+      return;
+    }
     if (!this.asking || this.busy || this.counting) { if (!this.busy && !this.counting && this.again) { bounce(el.firstElementChild); play('tap'); } return; }
     let k = this.seats.filter((x) => x.classList.contains('told')).length + 1;
     if (!this.help.numbers && k > this.seats.length) { for (const x of this.seats) x.classList.remove('told'); k = 1; }      // all are counted: once more from the start
@@ -329,23 +337,32 @@ export class Sum {
     if (this.sign) this.sign.textContent = '?';       // it counted along, and would tell the answer now
     let misses = 0;
     let told = false;                      // was the number given away before the child had tried?
+    let over = false;
+    let turn = null;                       // what is being explained; the right card ends it at any time
+    this.finding = 0;                      // the number that was asked for by its name
     let solved;
     const right = new Promise((ok) => { solved = ok; });
     const cards = choices.map((n, i) => {
       const dots = Array.from({ length: n > 5 ? 10 : 5 }, (_, k) => (k < n ? '<i></i>' : '<i class="empty"></i>')).join('');
       const el = make('button.card', { 'aria-label': String(n), 'data-n': n }, `<b>${n}</b><span class="dots">${dots}</span>`);
-      onTap(el, () => { if (!this.busy && !el.classList.contains('no')) tapped(el, n); });
+      // (while they are counted after a slip, whoever knows it now need not wait for the end)
+      onTap(el, () => { if (!over && !el.classList.contains('no') && (!this.busy || (this.open && n === total))) tapped(el, n); });
       popIn(el, 120 + i * 130);
       return el;
     });
     this.cards.classList.toggle('dotted', this.help.dots);
     this.cards.append(...cards);
+    const find = () => { this.finding = total; this.again = () => say(`find${total}`); this.again(); };
     const tapped = (el, n) => scene.run(async () => {
+      const mine = turn = {};
+      const on = () => turn === mine;
       this.busy = true;
+      this.open = false;
       this.touched = Date.now();
       this.point(null);
       bounce(el);
       if (n === total) {
+        over = true;
         play('right');
         el.classList.add('yes');
         for (const c of cards) if (c !== el) c.classList.add('no');
@@ -356,16 +373,36 @@ export class Sum {
       play('oops');
       el.classList.add('no');
       wobble(el);
+      scene.run(async () => { await scene.wait(600); if (on()) this.open = true; });          // (not at once: a whole hand on two cards is no answer)
       await scene.say(`is${n}`);
+      if (!on()) return;
       this.cards.classList.add('dotted');
       await scene.wait(150);
+      if (!on()) return;
       await scene.say('together');
-      await this.countAll();
+      await this.countAll(on);
+      if (!on()) return;
       if (misses > 1) cards.find((c) => +c.dataset.n === total).classList.add('glow');
       this.busy = false;
-      this.again = () => say(`find${total}`);
-      this.again();
+      find();
       this.touched = Date.now() + 1500;
+    });
+    /** Found on a friend: the number flies over to its card, and that is the answer. */
+    this.found = (seat) => scene.run(async () => {
+      if (over || this.busy) return;
+      turn = {};
+      this.busy = true; this.open = false;
+      this.point(null);
+      const card = cards.find((c) => +c.dataset.n === total);
+      const r = seat.querySelector('.tag').getBoundingClientRect();
+      const f = this.field.getBoundingClientRect();
+      const n = make('b.found', { style: `left:${r.left - f.left}px;top:${r.top - f.top}px;width:${r.width}px;height:${r.height}px;font-size:${r.height * 0.66}px` }, String(total));
+      this.field.append(n);
+      bounce(seat.firstElementChild);
+      play('count', total, this.theme); say(`n${total}`);
+      await scene.wait(fly(n, card, { high: 0.25, ms: 620 }));
+      n.remove();
+      tapped(card, total);
     });
     this.asking = true;
     this.touched = Date.now();
@@ -387,15 +424,18 @@ export class Sum {
           this.counting = false;
           if (!free()) continue;
           told = !misses;
-          this.again = () => say(`find${total}`);
-        }
-        this.again();
+          find();
+        } else this.again();
+        // asked for by its name, and still nothing: a hand shows where it is
+        if (this.finding && help > 2) this.point(cards.find((c) => +c.dataset.n === total));
         for (const c of cards) if (!c.classList.contains('no')) wobble(c);
         this.touched = Date.now() + 1500;
       }
     });
     const first = await scene.wait(right);
     this.asking = false;
+    this.finding = 0;
+    this.point(null);
     return first;
   }
 

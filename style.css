@@ -112,6 +112,7 @@ i { font-style: normal; }
 .seat.hide { visibility: hidden; }
 .tag { position: absolute; left: 50%; display: grid; place-items: center; width: 1.5em; height: 1.5em; margin-left: -.75em; border-radius: 50%; background: #fff; color: var(--ink); font-weight: 800; line-height: 1; box-shadow: 0 2px 5px rgba(43, 35, 80, .35); transform: scale(0); transition: transform .22s cubic-bezier(.3, 1.7, .5, 1); pointer-events: none; font-size: .46em; }
 .told .tag { transform: scale(1); }
+.found { position: absolute; z-index: 30; display: grid; place-items: center; border-radius: 50%; background: #fff; color: var(--ink); font-weight: 800; line-height: 1; box-shadow: 0 3px 8px rgba(43, 35, 80, .4); pointer-events: none; }
 .puddle .seat { width: 19.5%; transform: translate(-50%, -96%); }
 .puddle .tag { bottom: 15%; }
 .muck { position: absolute; left: -7%; right: -7%; bottom: -3.5%; height: 15%; border-radius: 50%; background: linear-gradient(#A97449, #8F5F39 70%); box-shadow: 0 -2px 0 #D2A077; }
