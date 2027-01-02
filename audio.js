@@ -17,6 +17,7 @@ export const APPLE = /iP(hone|ad|od)/.test(navigator.userAgent) || (/Macintosh/.
 let seen = null;                         // how far the clock of the sound was at the last tap
 let asked = 0;                           // since when it has been asked to wake
 let hum = null;
+let deaf = false;                        // a sentence has waited for it in vain: the next ones don't
 let mic = false;                         // while a grown-up records: nothing else sounds
 function build() {
   const Kind = window.AudioContext || window.webkitAudioContext;
@@ -31,7 +32,7 @@ function build() {
   out.threshold.value = -10; out.ratio.value = 6;
   out.connect(ctx.destination);
   use(ctx, out);
-  seen = null; asked = 0;
+  seen = null; asked = 0; deaf = false;
 }
 function drop() { const old = ctx; ctx = null; out = null; if (hum) hum.pause(); if (old && old.state !== 'closed') old.close().catch(() => {}); }
 /** It should sound, and doesn't: its clock stands still, or it was asked to wake a while ago. */
@@ -173,8 +174,15 @@ export function say(id) {
     patience = patience || new Promise((ok) => { setTimeout(ok, PATIENCE); });
     const here = index && bytes ? Promise.resolve() : Promise.race([load(), patience]);
     here.then(() => buffer(id)).then(async (sound) => {
-      if (!ready()) await awake();
-      if (talking !== me || !ready()) return;
+      if (!ready()) {
+        // after coming back an iPad only gets its sound when the finger is lifted: a short sound would be over by then
+        if (!deaf && !document.hidden) begin(1500);
+        await awake();
+        if (talking !== me) return;
+        if (!ready()) { if (!deaf && !document.hidden) { deaf = true; begin(); } return; }
+      }
+      if (talking !== me) return;
+      deaf = false;
       begin();                           // it ends later when it starts later: nobody talks into it
       speaking(true);
       if (!sound) { ownVoice(id); return; }

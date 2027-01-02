@@ -361,6 +361,56 @@ const check = (name, ok, more) => {
         await page.evaluate(() => window.pets.app.home()); await page.unroute('**/voice/voice.bin'); await page.waitForFunction(() => { const b = document.querySelector('.abcs'); return b && !b.hidden; }, null, { timeout: 25000 }); check('and they come as soon as the recordings are there', true);
       });
     },
+    'letters, the one that glows': () => run('letters, the one that glows', PHONE, HOME({ stage: 4, abc: { open: 11, seen: {} } }), async (page) => {
+      await enter(page); const on = (what) => page.waitForFunction(() => window.pets.app.now.done === 2).then(() => check(what, true), () => check(what, false));
+      await letter(page, 'find', 'g', ['a', 'g', 't']); for (let i = 0; i < 2; i += 1) { await asks(page); await wrongOne(page); } await page.waitForSelector('.card.glow'); await right(page); await on('two slips, then the letter that glows: it goes on');
+      await letter(page, 'find', 'g', ['a', 'g', 't']); await asks(page); await page.evaluate(() => { window.pets.app.now.right.classList.add('glow'); }); await right(page); await on('shown because nobody answered: it goes on as well');
+    }),
+    'letters, back in the app': () => run('letters, back in the app', { ...PHONE, userAgent: 'Mozilla/5.0 (iPad; CPU OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1' }, HOME({ stage: 4, abc: { open: 11, seen: {} } }), async (page) => {
+      const away = (gone) => page.evaluate((x) => { Object.defineProperty(document, 'hidden', { value: x, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); }, gone);
+      await enter(page); await listen(page); await letter(page, 'spell', 'cat', ['pig', 'cat', 'tent']); await page.waitForFunction(() => window.petsHeard.includes('abc.blocks')); await away(true); await page.waitForTimeout(300); await away(false); await page.evaluate(() => { window.said.length = 0; });
+      // a finger that stays down for a while: only when it is lifted may the sound begin anew
+      await press(page, '.block', 0); await page.waitForTimeout(800); await page.evaluate(() => document.dispatchEvent(new MouseEvent('click', { bubbles: true })));
+      await page.waitForFunction(() => window.said.some((x) => x.id === 'l.c'), null, { timeout: 5000 }).then(() => check('a long press after coming back is heard', true), () => check('a long press after coming back is heard', false));
+    }, { hurry: 1 }),
+    'letters, the pet in the show': () => run('letters, the pet in the show', PHONE, HOME({ stage: 4, abc: { open: 11, seen: {} } }), async (page) => {
+      await enter(page);
+      for (const [w, h] of [[390, 844], [320, 568], [820, 1180], [678, 820], [844, 390], [1180, 820]]) for (const [kind, key, c] of [['first', 'm', ['moon', 'guitar', 'umbrella']], ['find', 'd', ['d', 'g', 's']], ['spell', 'mug', ['mug', 'dog', 'rocket']]]) {
+        await page.setViewportSize({ width: w, height: h }); await letter(page, kind, key, c); await right(page); await page.waitForSelector('.letterfact');
+        const r = await page.evaluate(() => { const t = document.querySelector('.letterfact').parentNode; const f = t.firstElementChild; const p = t.querySelector('.buddy2'); const box = (e) => [e.offsetLeft, e.offsetTop, e.offsetLeft + e.offsetWidth, e.offsetTop + e.offsetHeight]; const [a, b] = [box(f), box(p)]; const out = [a, b].some((q) => q[0] < -1 || q[1] < -14 || q[2] > t.offsetWidth + 1 || q[3] > t.offsetHeight + 14); return { want: parseFloat(getComputedStyle(t.closest('.scene')).getPropertyValue('--pet')), has: p.offsetWidth, out, a, b, room: [t.offsetWidth, t.offsetHeight], over: Math.min(a[2], b[2]) - Math.max(a[0], b[0]) > 2 && Math.min(a[3], b[3]) - Math.max(a[1], b[1]) > 2 }; });
+        check(`${w}x${h}, ${kind}: the pet keeps its size beside the letter`, r.has > r.want * 0.95 && !r.out && !r.over, JSON.stringify(r));
+      }
+    }),
+    'letters, quick and stubborn fingers': () => run('letters, quick and stubborn fingers', PHONE, HOME({ stage: 4, abc: { open: 11, seen: {} } }), async (page) => {
+      await enter(page); await listen(page); await page.evaluate(() => { const real = Date.now; let more = 0; Date.now = () => real() + more; window.skip = (ms) => { more += ms; }; });
+      const said = () => page.evaluate(() => window.said.map((x) => x.id + (x.cut ? ' cut' : '')).join()); const clear = () => page.evaluate(() => { window.said.length = 0; });
+      // in the page itself, at the same pace on every machine
+      const taps = (list, ms) => page.evaluate(async ([l, t]) => { for (const [q, i] of l) { const e = document.querySelectorAll(q)[i]; if (e) e.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 })); window.dispatchEvent(new PointerEvent('pointerup')); await new Promise((ok) => { setTimeout(ok, t); }); } }, [list, ms]);
+      const quiet = () => page.waitForFunction(() => window.said.length && window.said.every((x) => x.cut || performance.now() > x.end + 400), null, { timeout: 15000, polling: 50 });
+      const cat = ['pig', 'cat', 'tent'];
+      const there = (sel) => page.evaluate((q) => new Promise((ok) => { const look = () => { const e = document.querySelector(q); if (e && e.getAnimations().length) setTimeout(ok, 100); else setTimeout(look, 5); }; look(); }), sel);          // it has just popped up
+      await clear(); await letter(page, 'spell', 'cat', cat); await there('.block'); await taps([['.block', 0]], 0); await page.waitForTimeout(1500); check('a block tapped at once is not cut off by the app', !(await said()).includes('cut') && (await said()).startsWith('l.c'), await said());
+      await clear(); await letter(page, 'spell', 'cat', cat); await page.waitForFunction(() => window.said.length); await clear(); await taps([['.block', 0], ['.block', 1], ['.block', 2]], 120); await page.evaluate(() => new Promise((ok) => { const look = () => { const t = window.said.find((x) => x.id === 'l.t'); if (t && performance.now() > t.end + 90) ok(); else setTimeout(look, 5); }; look(); })); await taps([['.block', 1]], 700); check('nor one right after the third sound', !(await said()).includes('l.a cut'), await said());
+      await asks(page); await quiet(); await clear(); await taps([['.block', 0], ['.block', 1], ['.block', 2]], 350); await page.waitForTimeout(1300); check('at the question the three are heard once more, each of them', (await said()).startsWith('l.c,l.a,l.t') && !(await said()).includes('cut'), await said());
+      await clear(); await letter(page, 'spell', 'cat', cat); await page.waitForFunction(() => window.said.length); await clear(); await taps([['.block', 0], ['.pal', 0]], 120); await page.waitForTimeout(900); check('the pet does not cut off a block', !(await said()).includes('l.c cut'), await said());
+      await clear(); await letter(page, 'find', 'g', ['a', 'g', 't']); await there('.ear'); await taps([['.ear', 0]], 0); await page.waitForTimeout(1500); check('the ear tapped at once is heard to its end', (await said()).startsWith('l.g') && !(await said()).startsWith('l.g cut'), await said());
+      await asks(page); await quiet(); await clear(); await taps(Array(6).fill(['.ear', 0]), 200); await page.waitForTimeout(900); check('six quick taps on the ear: no broken bits', !(await said()).includes('cut') && (await said()).startsWith('l.g'), await said());
+      // the same thing again and again, which does not lead on
+      const stubborn = async (what, sel, n, times) => { await page.evaluate(([q, i]) => { window.tapping = setInterval(() => { const e = document.querySelectorAll(q)[i]; if (e) e.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 })); window.dispatchEvent(new PointerEvent('pointerup')); }, 300); }, [sel, n]); await page.waitForTimeout(1300); for (let i = 0; i < times; i += 1) { await page.evaluate(() => window.skip(11000)); await page.waitForTimeout(1900); } const hand = await page.waitForSelector('.hand', { timeout: 4000 }).then(() => true, () => false); await page.evaluate(() => clearInterval(window.tapping)); check(`${what}: help comes all the same`, hand); };
+      await letter(page, 'spell', 'cat', cat); await page.waitForTimeout(900); await stubborn('the second block over and over', '.block', 1, 1);
+      await letter(page, 'first', 'd', ['sun', 'dog', 'key']); await asks(page); await stubborn('the big letter instead of a picture', '.block', 0, 3);
+      await letter(page, 'meet', 'm', ['moon', 'mouse', 'map']); await page.waitForTimeout(700); await taps([['.block', 0]], 0); await page.waitForFunction(() => document.querySelector('.pic') && !window.pets.app.now.busy); await stubborn('a picture that is there already', '.pic', 0, 1);
+    }, { hurry: 1 }),
+    'letters, put away for a while': () => run('letters, put away for a while', PHONE, HOME({ stage: 4, abc: { open: 11, seen: {} } }), async (page) => {
+      await enter(page); await listen(page); await page.evaluate(() => { const real = Date.now; let more = 0; Date.now = () => real() + more; window.skip = (ms) => { more += ms; }; });
+      const away = (gone) => page.evaluate((x) => { Object.defineProperty(document, 'hidden', { value: x, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); }, gone);
+      await letter(page, 'first', 'd', ['sun', 'dog', 'key']); await page.waitForFunction(() => window.said.some((x) => x.id === 'w.sun')); await away(true); await page.waitForTimeout(2500); await page.evaluate(() => { window.said.length = 0; }); await away(false); await asks(page);
+      const l = await page.evaluate(() => window.said.filter((x) => !x.cut).map((x) => x.id).join()); check('the pictures are named when somebody is there to hear it', l.includes('w.dog,w.key'), l);
+      await away(true); for (let i = 0; i < 4; i += 1) { await page.evaluate(() => window.skip(11000)); await page.waitForTimeout(1300); } const shown = () => page.evaluate(() => window.pets.app.now.right.classList.contains('glow')); const then = await shown(); await away(false); await page.waitForTimeout(900); check('and the answer is not shown to nobody', !then && !(await shown()));
+    }, { hurry: 1 }),
+    'letters, with less movement': () => run('letters, with less movement', PHONE, HOME({ stage: 4, abc: { open: 11, seen: {} } }), async (page) => {
+      await enter(page); await letter(page, 'spell', 'cat', ['pig', 'cat', 'tent']); await page.waitForSelector('.block.next'); const r = await page.evaluate(() => [...document.querySelectorAll('.block')].map((b) => getComputedStyle(b).outlineStyle).join()); check('the block whose turn it is can be told from the others', r === 'solid,none,none', r);
+    }, { reduced: true }),
     'letters, left alone': () => run('letters, left alone', PHONE, HOME({ stage: 4, abc: { open: 8, seen: {} } }), async (page) => {
       await enter(page); await letter(page, 'first', 'd', ['sun', 'dog', 'key']); await asks(page);
       await page.evaluate(() => { const real = Date.now; let more = 0; Date.now = () => real() + more; window.skip = (ms) => { more += ms; }; });

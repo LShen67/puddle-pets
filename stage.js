@@ -81,7 +81,7 @@ export function animate(el, frames, ms, more = {}) {
 }
 /** Moves something from where it is to the place of another thing, in an arc, as if it jumped. */
 export function fly(el, to, { high = 0.35, ms = 460, turn = 0, grow = true } = {}) {
-  for (const a of el.getAnimations ? el.getAnimations() : []) a.finish();          // somebody was quick: it was still coming in
+  for (const a of el.getAnimations ? el.getAnimations() : []) if (a.effect.getComputedTiming().endTime !== Infinity) a.finish();          // somebody was quick: it was still coming in. (What glows has no end.)
   const a = el.getBoundingClientRect();
   const b = to.getBoundingClientRect ? to.getBoundingClientRect() : to;
   if (!a.width || !b.width) return Promise.resolve();

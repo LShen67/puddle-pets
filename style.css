@@ -118,9 +118,9 @@ i { font-style: normal; }
 .abc .field { display: block; }
 .abc .top { position: absolute; left: 0; right: 0; top: calc(var(--bar) * 1.05); bottom: calc(var(--c) * 1.3); display: flex; align-items: center; justify-content: center; gap: calc(var(--b) * .13); }
 .abc .cards { left: 0; right: 0; bottom: 2.5%; flex-direction: row !important; gap: calc(var(--c) * .07); min-height: calc(var(--c) * 1.05); }
-.buddy2 { width: var(--pet); align-self: center; }
+.buddy2 { flex: none; width: var(--pet); align-self: center; }
 .buddy2 svg { display: block; width: 100%; height: auto; overflow: visible; }
-.upright.spell .top { flex-wrap: wrap; align-content: center; row-gap: 5vmin; }
+.upright .top { flex-wrap: wrap; align-content: center; row-gap: 5vmin; }
 .upright.spell .buddy2 { margin: 0 20%; }
 .block { --k: #9A78D0; --k2: #6F50A8; position: relative; z-index: 6; width: var(--b); height: var(--b); border-radius: calc(var(--b) * .18); display: grid; place-items: center; color: var(--ink); background: radial-gradient(80% 45% at 38% 6%, #fff, rgba(255, 255, 255, 0)), linear-gradient(#FFFDF4, #FFEDC9); box-shadow: inset 0 0 0 calc(var(--b) * .07) var(--k), inset 0 calc(var(--b) * .02) 0 rgba(255, 255, 255, .5), 0 calc(var(--b) * .075) 0 var(--k2), 0 calc(var(--b) * .14) calc(var(--b) * .13) rgba(43, 35, 80, .32); transition: translate .09s, margin .35s; }
 .block.down { translate: 0 calc(var(--b) * .05); }
@@ -523,4 +523,5 @@ dialog footer .ok { background: var(--green-2); color: #fff; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01s !important; animation-iteration-count: 1 !important; transition-duration: .01s !important; }
+  .block.next { outline: calc(var(--b) * .06) solid #FFC21F; outline-offset: calc(var(--b) * .025); }          /* it can't glow, so it has a ring */
 }

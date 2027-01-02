@@ -71,13 +71,22 @@ export class Letters extends Game {
 
   /** One thing after the other, until something else is asked for: sentences, or whatever returns false when it was broken off */
   async follow(...steps) {
-    const mine = this.telling = {};
+    const mine = this.telling = this.saying = {};
     const on = () => this.telling === mine;
-    for (const step of steps) {
-      const ok = typeof step === 'string' ? await this.scene.say(step) : await step(on);
-      if (ok === false || !on()) return false;
-    }
-    return true;
+    try {
+      for (const step of steps) {
+        const ok = typeof step === 'string' ? await this.scene.say(step) : await step(on);
+        if (ok === false || !on()) return false;
+      }
+      return true;
+    } finally { if (this.saying === mine) this.saying = null; }
+  }
+
+  /** What was tapped is heard. Many quick taps on it: to its end, and then once more, or only bits of it would be heard. And who taps without an end hears the help as well. */
+  hear(el, ...steps) {
+    this.stray();
+    if (this.busy || (this.saying && (this.saying.by === el || this.astray > 2))) { bounce(el); play('tap'); return; }
+    this.scene.run(() => { const all = this.follow(...steps); this.saying.by = el; return all; });
   }
 
   async run() {
@@ -93,7 +102,7 @@ export class Letters extends Game {
     const hello = () => this.follow('abc.new', (on) => this.sounds(2, on), 'abc.tap');
     let waiting = false;
     let tapped = null;
-    onTap(block, () => { bounce(block); play('pop'); this.touched = Date.now(); this.point(null); if (tapped) { const ok = tapped; tapped = null; ok(); } });
+    onTap(block, () => { bounce(block); play('pop'); this.touched = Date.now(); this.astray = 0; this.point(null); if (tapped) { const ok = tapped; tapped = null; ok(); } });
     popIn(block);
     this.again = () => { this.touched = Date.now(); scene.run(() => this.follow((on) => this.sounds(2, on), 'abc.tap')); };
     const first = new Promise((ok) => { tapped = ok; });          // who taps at once need not listen to all of it
@@ -112,7 +121,7 @@ export class Letters extends Game {
         const r = el.getBoundingClientRect();
         const b = block.getBoundingClientRect();
         el.style.visibility = '';
-        onTap(el, () => { bounce(el); play('tap'); this.touched = Date.now(); if (!this.busy) scene.run(() => this.follow((on) => this.sounds(1, on), `w.${id}`)); });
+        onTap(el, () => { bounce(el); this.hear(el, (on) => this.sounds(1, on), `w.${id}`); });
         const from = `translate(${b.left + b.width / 2 - r.left - r.width / 2}px, ${b.top + b.height / 2 - r.top - r.height / 2}px)`;
         play('hop');
         el.animate([{ transform: `${from} scale(.2)` }, { transform: 'translate(0, -18px) scale(1.1)', offset: 0.75 }, { transform: 'none' }], { duration: takes(480) / (window.petsHurry || 1), easing: 'ease-out' });
@@ -138,7 +147,8 @@ export class Letters extends Game {
       c.el.classList.remove('later');
       popIn(c.el);
       play('pop');
-      await this.scene.say(`w.${c.id}`);
+      // put away in the middle of it: the name is said when somebody is there again
+      do { while (document.hidden) await this.scene.wait(300); } while (!(await this.scene.say(`w.${c.id}`)) && document.hidden);
       await this.scene.wait(140);
     }
     return cards;
@@ -158,7 +168,7 @@ export class Letters extends Game {
   }
 
   /** A tap on it says the sound once more; but not while something is being explained, or when it is solved. */
-  repeats(el) { onTap(el, () => { this.touched = Date.now(); if (this.busy) { bounce(el); play('tap'); } else this.scene.run(() => this.follow((on) => this.sounds(1, on))); }); }
+  repeats(el) { onTap(el, () => this.hear(el, (on) => this.sounds(1, on))); }
 
   /** Right after an explanation the question is a short one. */
   short() { const was = this.brief; this.brief = false; return was; }
@@ -177,8 +187,10 @@ export class Letters extends Game {
     popIn(ear);
     const cards = choices.map((c, i) => { const el = make('button.card', { 'aria-label': c, 'data-l': c }, `<b>${c}</b>`); popIn(el, 150 + i * 130); return { el, id: c, right: c === letter }; });
     this.cards.append(...cards.map((c) => c.el));
+    for (const c of cards) onTap(c.el, () => { if (!this.asking) { bounce(c.el); play('tap'); } });
     this.repeats(ear);
     await scene.wait(400);
+    await scene.silent();          // was the ear tapped at once?
     return this.choose(cards, {
       ask: () => scene.run(() => this.follow(this.short() ? 'abc.again' : 'abc.find', (on) => this.sounds(2, on))),
       wrong: (card) => this.slip(card, [sound(card.id), sound(card.id)]),
@@ -204,31 +216,32 @@ export class Letters extends Game {
     const done = new Promise((ok) => { all = ok; });
     // quick fingers: each sound is heard to its end, one after the other, or there would be nothing to put together
     let queue = Promise.resolve();
-    let waiting = 0;
+    const waiting = [];
     const mark = () => blocks.forEach((b, i) => b.classList.toggle('next', i === next));
     for (const [i, b] of blocks.entries()) {
       onTap(b, () => {
-        this.touched = Date.now(); this.point(null);
         bounce(b);
         if (this.busy) { play('tap'); return; }          // the pictures are being named, or it is solved
+        const turn = i === next;          // (in any order they can be heard, but the word is read from left to right)
+        if (turn) { next += 1; this.touched = Date.now(); this.astray = 0; this.point(null); b.classList.add('told'); mark(); } else this.stray();
+        if (!turn && (waiting.includes(i) || waiting.length > 2 || (this.saying && this.astray > 2))) { play('tap'); return; }
         play('pop');
         this.telling = null;
-        const turn = i === next;          // (in any order they can be heard, but the word is read from left to right)
-        if (turn) { next += 1; b.classList.add('told'); mark(); } else if (waiting) return;
-        waiting += 1;
-        queue = queue.then(async () => { await scene.say(sound(b.dataset.l)); waiting -= 1; if (next >= blocks.length && !waiting) all(); });
+        waiting.push(i);
+        queue = queue.then(async () => { await scene.say(sound(b.dataset.l)); waiting.shift(); if (next >= blocks.length && !waiting.length) all(); });
         scene.run(() => queue);
       });
     }
     await scene.wait(400);
     mark();
-    this.again = () => { this.touched = Date.now(); scene.run(() => this.follow('abc.blocks')); };
-    this.again();
+    this.again = () => { if (waiting.length) return; this.touched = Date.now(); scene.run(() => this.follow('abc.blocks')); };          // (a sound that was tapped is heard first)
+    while (waiting.length) await scene.wait(queue);
+    if (!next) this.again();
     this.remind(() => next < blocks.length, () => this.again(), () => blocks[next]);
     await scene.wait(done);
+    this.busy = true; this.again = null;
     for (const b of blocks) b.classList.remove('told');
     await scene.wait(200);
-    this.again = null;
     const cards = await this.name(choices);
     return this.choose(cards, {
       ask: () => { const short = this.short(); scene.run(() => this.follow((on) => this.blend(60, on), ...(short ? [] : ['abc.which']))); },

@@ -1,13 +1,13 @@
 // Puddle Pets: works without the internet. The list below is written by tools/stamp.mjs whenever a file changes.
 // ---- written ----
-const VERSION = 'd7e1750e23e0';
+const VERSION = 'aa0426dca97f';
 const FILES = {
   'animals.js': 'c2cb17bf8dbbad6d',
   'app.js': '2906d328fa862b92',
-  'audio.js': 'edf97142574890a3',
+  'audio.js': 'd9fba342181b663d',
   'band.js': 'f2d4ceb97a8fce94',
   'fonts/playpen.woff2': '2f8c821f6ba43d02',
-  'game.js': '1f5643f6e6c295e6',
+  'game.js': '4280e9f969b70877',
   'grown.js': 'bc5b54746df50fc3',
   'home.js': '09b7ca6a298edff0',
   'icons/apple-touch-icon.png': 'c31a73591cdf52c8',
@@ -22,15 +22,15 @@ const FILES = {
   'manifest.webmanifest': '49fa8f107380114c',
   'merge.js': '2c05f89aab2481fc',
   'music.js': '216b81a784abb89e',
-  'phonics.js': 'ee9a293bb2e7addc',
+  'phonics.js': 'dde08b5a15ea613e',
   'play.js': '747749fa4d3ec457',
   'props.js': '074d9033a7b49b6b',
   'scenes.js': '5625c0f31bbe40ae',
   'share.js': '7a59abc88caf87ee',
   'sounds.js': 'cb5a22c8fe67a8b4',
-  'stage.js': '853491d656b4309b',
+  'stage.js': '9f76952dfb8f8406',
   'state.js': '6dd1e6266c1725cc',
-  'style.css': 'a181e0ac94a33117',
+  'style.css': '379ad3b912d01bb0',
   'sums.js': 'ceb3877f58b999ee',
   'sync.js': 'a4afe4e161360877',
   'vendor/qrcode.js': 'ea91d7118a539528',

@@ -56,11 +56,12 @@ export class Game {
     this.scene.run(async () => {
       for (let help = 0; open();) {
         await this.scene.wait(600);
+        if (document.hidden) { this.touched = Date.now(); continue; }          // nobody sees it: no help, and nothing is given away
         if (!open() || this.busy || nobody() || Date.now() - this.touched < (help ? every : first)) continue;
         help += 1;
         this.touched = Date.now();
         await this.scene.silent();
-        if (!open() || this.busy) continue;
+        if (!open() || this.busy || document.hidden) continue;
         again(help);
         if (show(help)) this.point(show(help));
         this.touched = Date.now() + 1500;
@@ -68,6 +69,9 @@ export class Game {
       this.point(null);
     });
   }
+
+  /** Something was tapped that does not lead on. Twice that is as good as anything; then help comes as if nobody had tapped. */
+  stray() { this.astray = (this.astray || 0) + 1; if (this.astray < 3) this.touched = Date.now(); }
 
   /**
    * One of these is the right one. cards: [{ el, right }], ask(): says the question, wrong(card, how many, on): explains; on() tells
@@ -86,7 +90,7 @@ export class Game {
     const tapped = (card) => scene.run(async () => {
       const mine = turn = {};
       const on = () => turn === mine && !over;
-      this.busy = true; this.open = false; this.touched = Date.now();
+      this.busy = true; this.open = false; this.touched = Date.now(); this.astray = 0;
       this.point(null);
       bounce(card.el);
       if (card.right) {
