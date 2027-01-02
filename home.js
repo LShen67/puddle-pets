@@ -553,8 +553,9 @@ export class Pay extends Screen {
           const slot = slots.children[mine - 1];
           play('coin', mine);
           bounce(pig.firstElementChild, 300);
-          fly(c.firstElementChild, slot, { high: 0.2, ms: 380, turn: 360 }).then(() => { if (!scene.on) return; c.style.visibility = 'hidden'; slot.innerHTML = coin(); slot.classList.add('got'); play('clink', mine); say(`n${mine}`); bounce(slot); });          // (said when it is in)
-          await scene.wait(counted(mine));
+          const landed = fly(c.firstElementChild, slot, { high: 0.2, ms: 380, turn: 360 }).then(() => { if (!scene.on) return; c.style.visibility = 'hidden'; slot.innerHTML = coin(); slot.classList.add('got'); play('clink', mine); say(`n${mine}`); bounce(slot); });          // (said when it is in)
+          await scene.wait(landed);
+          await scene.wait(Math.max(0, counted(mine) - 380));
           if (mine < price) return;
           paid = true;
           await scene.wait(380);               // it was said later than it was tapped, by as long as the coin flies
@@ -608,8 +609,9 @@ async function pour(screen, n, into, each) {
         k += 1;
         play('coin', k);
         const mine = k;
-        fly(c.firstElementChild, into(), { high: 0.3, ms: 460, turn: 360 }).then(() => { if (!scene.on) return; c.style.visibility = 'hidden'; play('clink', mine); say(`n${mine}`); each(mine); if (mine === n) done(); });
-        await scene.wait(counted(k));
+        const landed = fly(c.firstElementChild, into(), { high: 0.3, ms: 460, turn: 360 }).then(() => { if (!scene.on) return; c.style.visibility = 'hidden'; play('clink', mine); say(`n${mine}`); each(mine); if (mine === n) done(); });
+        await scene.wait(landed);
+        await scene.wait(Math.max(0, counted(mine) - 460));
       }).catch(() => {});
     };
     c.go = go;

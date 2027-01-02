@@ -220,7 +220,7 @@ export class Sum {
       this.count += 1;
       const k = this.count;
       play('hop');
-      fly(el, this.theme === 'bus' ? seat : seat.firstElementChild, { high: this.theme === 'rocket' ? 0.12 : 0.3, ms: 430, turn: this.theme === 'rocket' ? 360 : 0 }).then(() => {
+      const landed = fly(el, this.theme === 'bus' ? seat : seat.firstElementChild, { high: this.theme === 'rocket' ? 0.12 : 0.3, ms: 430, turn: this.theme === 'rocket' ? 360 : 0 }).then(() => {
         if (!scene.on) return;
         el.remove();
         this.items = this.items.filter((x) => x !== el);
@@ -232,8 +232,11 @@ export class Sum {
         inside += 1;
         if (inside === n) done();
       });
-      // the next number only when this one has been said
-      await scene.wait(quick ? 110 : counted(k));
+      // The next one sets off so that it lands when this number has been said. (Not by the clock alone: a slow device starts the
+      // jump late, and then two would land together, and one number would cut off the other.)
+      if (quick) { await scene.wait(110); return; }
+      await scene.wait(landed);
+      await scene.wait(Math.max(0, counted(k) - 430));
     };
     this.items = Array.from({ length: n }, (_, i) => {
       const el = make('button.thing', { 'aria-label': this.t.word, 'data-i': i }, this.t.thing(group, i, this.kinds));
