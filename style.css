@@ -296,10 +296,12 @@ i { font-style: normal; }
 .bankbox svg { width: clamp(48px, 12vmin, 82px); height: auto; }
 .doors { position: absolute; z-index: 90; left: 0; right: 0; bottom: 3.2%; display: flex; align-items: center; justify-content: center; gap: 6vmin; }
 .doors .round { --r: clamp(84px, 24vmin, 158px); }
-.doors .round.go, .doors .moon { --r: clamp(104px, 33vmin, 200px); }
+.doors .round.go, .doors .round.abcs, .doors .moon { --r: clamp(104px, 33vmin, 200px); }          /* sums and letters count the same */
+.upright .doors .round.go, .upright .doors .round.abcs { --r: clamp(92px, 30vmin, 200px); }          /* three side by side */
+.upright .doors .round.shopping { --r: clamp(68px, 21vmin, 158px); }
 .scene:not(.upright) .doors { flex-direction: row-reverse; justify-content: space-between; align-items: flex-end; padding: 0 3.5%; pointer-events: none; }
 .scene:not(.upright) .doors > * { pointer-events: auto; }
-.scene:not(.upright) .doors .abcs { --r: clamp(72px, 18vmin, 130px); margin-left: 2vmin; margin-right: auto; order: 3; }
+.scene:not(.upright) .doors .abcs { margin-left: 2vmin; margin-right: auto; order: 3; }
 .scene:not(.upright) .doors .shopping { order: 4; margin-right: 0; }
 .upright .doors { gap: 4vmin; }
 .others { position: absolute; top: 10px; left: 50%; transform: translateX(-38%); z-index: 29; display: flex; gap: 6px; }

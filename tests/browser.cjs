@@ -411,6 +411,14 @@ const check = (name, ok, more) => {
     'letters, with less movement': () => run('letters, with less movement', PHONE, HOME({ stage: 4, abc: { open: 11, seen: {} } }), async (page) => {
       await enter(page); await letter(page, 'spell', 'cat', ['pig', 'cat', 'tent']); await page.waitForSelector('.block.next'); const r = await page.evaluate(() => [...document.querySelectorAll('.block')].map((b) => getComputedStyle(b).outlineStyle).join()); check('the block whose turn it is can be told from the others', r === 'solid,none,none', r);
     }, { reduced: true }),
+    'sums and letters count the same': () => run('sums and letters count the same', PHONE, HOME({ stage: 4 }), async (page) => {
+      await enter(page); await page.waitForSelector('.abcs:not([hidden])');
+      for (const [w, h] of [[320, 568], [390, 844], [412, 915], [820, 1180], [568, 320], [844, 390], [1180, 820]]) {
+        await page.setViewportSize({ width: w, height: h }); await page.waitForTimeout(100);
+        const r = await page.evaluate(() => { const l = ['.doors .go', '.doors .abcs', '.doors .shopping'].map((q) => document.querySelector(q)).filter(Boolean).map((e) => { let x = 0; for (let n = e; n; n = n.offsetParent) x += n.offsetLeft; return [x, x + e.offsetWidth]; }); const b = l.slice(0, 3).sort((p, q) => p[0] - q[0]); return { go: l[0][1] - l[0][0], abc: l[1][1] - l[1][0], fits: b[0][0] >= 0 && b[2][1] <= innerWidth && b[0][1] <= b[1][0] && b[1][1] <= b[2][0] }; });
+        check(`${w}x${h}: both buttons are equally big, side by side`, r.go === r.abc && r.fits, JSON.stringify(r));
+      }
+    }),
     'letters, left alone': () => run('letters, left alone', PHONE, HOME({ stage: 4, abc: { open: 8, seen: {} } }), async (page) => {
       await enter(page); await letter(page, 'first', 'd', ['sun', 'dog', 'key']); await asks(page);
       await page.evaluate(() => { const real = Date.now; let more = 0; Date.now = () => real() + more; window.skip = (ms) => { more += ms; }; });
