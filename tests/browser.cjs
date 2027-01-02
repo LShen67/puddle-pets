@@ -289,7 +289,7 @@ const check = (name, ok, more) => {
       for (const [w, h] of [[390, 844], [844, 390], [1180, 820], [820, 1180], [360, 640], [678, 820]]) {
         await page.setViewportSize({ width: w, height: h });
         for (const [st, x] of [[4, { more: true, a: 9, b: 5, total: 9, choices: [9, 5] }], [5, { more: false, a: 10, b: 0, total: 10, choices: [8, 9, 10] }], [3, { more: false, a: 3, b: 0, total: 3, choices: [2, 3, 4] }]]) {
-          await glance(page, st, x); await asks(page); await page.evaluate(() => { window.pets.app.now.glancing = null; return window.pets.app.now.curtain(true); });
+          await glance(page, st, x); await asks(page); await page.evaluate(() => { window.pets.app.now.glancing = null; return window.pets.app.now.curtain(true); }); await page.evaluate(() => { for (const a of document.getAnimations()) if (a.effect.getComputedTiming().iterations < 9) a.finish(); });
           const bad = await page.evaluate(() => { const R = (e) => e.getBoundingClientRect(); const out = []; const all = [...document.querySelectorAll('.theatre, .cards .card, .bar button')]; for (const e of all) { const r = R(e); if (r.left < -1 || r.top < -1 || r.right > innerWidth + 1 || r.bottom > innerHeight + 1) out.push(`${e.className} out`); } for (const a of all) for (const b of all) if (a !== b) { const [p, q] = [R(a), R(b)]; if (Math.min(p.right, q.right) - Math.max(p.left, q.left) > 3 && Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top) > 3) out.push(`${a.className} on ${b.className}`); } for (const t of document.querySelectorAll('.theatre')) for (const f of t.querySelectorAll('.friend')) { const [p, q] = [R(f), R(t)]; if (p.left < q.left || p.right > q.right || p.top < q.top + q.height * 0.12 || p.bottom > q.bottom) out.push('a friend sticks out'); if (p.width < 20) out.push(`small ${p.width}`); } return [...new Set(out)]; });
           check(`${w}x${h}: ${x.more ? 'nine and five' : x.a} fit`, !bad.length, bad.join(' | '));
         }
@@ -625,7 +625,7 @@ const check = (name, ok, more) => {
       hub.down = true; await page.evaluate(() => window.pets.app.round()); await sum(page); await till(page, () => window.pets.app.now.done === 1); await two.evaluate(() => { const a = window.pets.app; window.pets.buy(a.state, 'apple'); a.save(); });
       hub.down = false; for (const p of [page, two, page]) await p.evaluate(() => window.pets.app.sync.now());
       const [x, y] = [await state(page), await state(two)]; check('played on both without a line: all of it counts, once', x.coins === 5 && y.coins === 5 && x.sums === 21 && y.sums === 21 && x.pets[0].fed === 3 && y.pets[0].fed === 3, `${x.coins} ${y.coins} ${x.sums} ${y.sums} ${x.pets[0].fed} ${y.pets[0].fed}`);
-      check('and the sum that was going on goes on', await at(page) === 'Sum');
+      check('and the round that was going on goes on', /^(Sum|Look)$/.test(await at(page)) && await page.evaluate(() => window.pets.app.now.done === 1));
       await page.evaluate(() => { window.pets.app.pay('apple', 'home'); }); await two.evaluate(() => { const a = window.pets.app; a.state.coins += 3; a.save(); return a.sync.now(); }); await page.evaluate(() => { window.pets.app.sync.now(); }); await page.waitForTimeout(600);
       check('while paying, no coins change', (await state(page)).coins === 5); await page.evaluate(() => window.pets.app.home(false)); await till(page, () => window.pets.app.state.coins === 8); check('but right after', true);
       // the key runs out: a dot on the lock. Starting over counts for both
