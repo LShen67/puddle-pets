@@ -323,6 +323,7 @@ const check = (name, ok, more) => {
       await page.waitForFunction(() => !document.querySelector('.butterfly'), null, { timeout: 15000 });
       // the shop: the pet shows something that there are enough coins for
       await go('shop', 'toys'); await page.waitForSelector('.customer:is(.left, .right)'); check('in the shop the pet points at something', true);
+      check('every place on the shelf can be tapped from the first moment', await page.evaluate(() => { window.pets.app.shop('wear'); return [...document.querySelectorAll('.scene:not(.past) .ware')].every((w) => { const r = w.getBoundingClientRect(); const e = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return r.width > 56 && e && e.closest('.ware') === w; }); })); await page.evaluate(() => window.pets.app.shop('toys'));
       await page.evaluate(() => { window.pets.app.state.coins = 0; window.pets.app.shop('toys'); }); await page.waitForTimeout(500); check('but not when there is no money for anything', await page.locator('.customer:is(.left, .right)').count() === 0);
       // paying: the pig holds all the coins, and the till opens when everything is paid
       await page.evaluate(() => { window.pets.app.state.coins = 6; window.pets.app.pay('teddy', 'shop'); }); await page.waitForTimeout(300);

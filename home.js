@@ -466,7 +466,7 @@ export class Shop extends Screen {
       const b = make(`button.ware${mine ? '.mine' : canBuy(s, id) ? '' : '.dear'}`, { 'aria-label': `${id}${mine ? '' : `, ${priceOf(id)} coins`}` }, `<span class="pic">${shelf === 'pets' ? animal(id).replace('<svg ', '<svg preserveAspectRatio="xMidYMax" ') : standing(id)}</span><span class="board">${mine ? `<span class="have">${ICON.tick}</span>` : coins(priceOf(id))}</span>`);
       const worn = () => { b.classList.toggle('worn', petOf(s).wear[PART[id]] === id); };
       worn();
-      popIn(b, i * 60);
+      popIn(b.firstElementChild, i * 60);           // only the thing: its place on the shelf can be tapped at once
       onTap(b, () => {
         if (this.leaving) return;
         this.quiet();
