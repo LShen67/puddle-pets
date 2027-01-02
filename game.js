@@ -24,7 +24,8 @@ export class Game {
     });
     this.slots = make('div.slots', { 'aria-hidden': 'true' }, Array.from({ length: 5 }, (_, i) => make(`i${i < done ? '.got' : ''}`, {}, i < done ? coin() : '')));
     this.palButton = make('button.pal', { 'aria-label': 'Say it again' }, `${pal.head}<span class="again">${ICON.sound}</span>`);
-    onTap(this.palButton, () => { bounce(this.palButton); if (this.again) this.again(); });
+    // (not while something is being explained: it would be cut off, and the question comes by itself after it)
+    onTap(this.palButton, () => { bounce(this.palButton); if (this.again && !this.busy) this.again(); });
   }
 
   /** Puts it up, once the game has added what belongs to it. */
@@ -118,17 +119,6 @@ export class Game {
     this.asking = false;
     this.point(null);
     return first;
-  }
-
-  /** Says a few things one after the other, as long as nothing else is asked for. -> was it said to the end? */
-  async tell(...ids) {
-    const mine = this.telling = {};
-    for (const id of ids) {
-      if (typeof id === 'number') await this.scene.wait(id);
-      else if (!(await this.scene.say(id))) return false;
-      if (this.telling !== mine) return false;
-    }
-    return true;
   }
 
   /** The tune, and everybody dances to it, one after the other. Sometimes somebody of the family says "Well done!"; after the fifth always */

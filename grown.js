@@ -81,6 +81,7 @@ export function grownUps(app, invited = '') {
     const { open, seen } = s.abc;
     const read = SPELL.filter((w) => seen[w] && seen[w].ok);
     $('g-abc').textContent = open ? `${open} of ${ORDER.length} letters met.${read.length ? ` Words read: ${read.join(', ')}.` : ''}` : 'Not begun yet. Tap the purple button with the letter blocks at home.';
+    $('g-abc-voice').hidden = s.set.voice;
     $('g-letters').innerHTML = ORDER.map((c, i) => `<button type="button" class="k${i >= open ? 0 : seen[c] ? level(seen[c]) : 2}" data-l="${c}" aria-label="Hear ${c}">${c}</button>`).join('');
     const days = Array.from({ length: 7 }, (_, i) => { const t = new Date(); t.setDate(t.getDate() - 6 + i); return [t.toLocaleDateString('en-GB', { weekday: 'short' }), s.days[`${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`] || 0]; });
     const most = Math.max(10, ...days.map((x) => x[1]));

@@ -93,6 +93,8 @@ async function fetchAll() {
     }
   }
 }
+/** Are the recordings here? The letter games need them: the device's own voice would say the name of a letter, not its sound. */
+export const recorded = () => !!(index && bytes);
 /** Unpacks the recordings. It needs no tap, and has nothing to do with what sounds. */
 let unpack = null;
 export function unpacker() {
@@ -190,7 +192,7 @@ export function say(id) {
 /** Until nobody speaks, whoever it was */
 export async function silent() { while (talking) await talking.over; }
 function ownVoice(id) {
-  if (!('speechSynthesis' in window) || !words || !words[id] || document.hidden) return;
+  if (!('speechSynthesis' in window) || !words || !words[id] || document.hidden || id.startsWith('l.')) return;          // (better nothing than "ess" for "sss")
   const u = new SpeechSynthesisUtterance(words[id].t);
   u.lang = 'en-GB'; u.rate = 0.9; u.pitch = words[id].v === 'p' ? 1.5 : 1.1;
   window.speechSynthesis.speak(u);

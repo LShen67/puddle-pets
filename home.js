@@ -1,7 +1,7 @@
 // Puddle Pets: everything around the sums. Choosing a pet, its home, the bath, the shop, paying with coins, and bedtime.
 
 import { Scene, animate, bounce, burst, confetti, fly, make, nobody, onTap, popIn, still, takes, wobble } from './stage.js';
-import { counted, play, say, soon } from './audio.js';
+import { counted, load, play, recorded, say, soon } from './audio.js';
 import { animal, TOP } from './animals.js';
 import { bank, basket, butterfly, coin, heart, ICON, picture, piggy, soap, splash, standing } from './props.js';
 import { cover, GOAL, home as homePlace } from './scenes.js';
@@ -268,7 +268,9 @@ export class Home extends Screen {
     const letters = make('button.round.abcs', { 'aria-label': 'Letters' }, ICON.abc);
     onTap(letters, () => { if (this.leaving) return; this.leaving = true; play('pop'); bounce(letters); scene.run(async () => { await scene.wait(220); app.letters(); }); });
     this.go = go;
-    this.field.append(make('div.doors', {}, [go, letters, shop]));
+    // the letters need the voice, and its recordings: without them there would be nothing to listen to
+    this.field.append(make('div.doors', {}, [go, ...(s.set.voice ? [letters] : []), shop]));
+    if (!recorded()) { letters.hidden = true; load().then(() => { if (scene.on && recorded()) { letters.hidden = false; popIn(letters); } }); }
     if (s.pets.length > 1) {
       const row = make('div.others');
       s.pets.forEach((p, i) => {

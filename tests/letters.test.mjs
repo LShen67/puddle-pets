@@ -43,6 +43,20 @@ test('always three to choose from, one of them right, and no two with the same s
   }
 });
 
+test('no two pictures that could have the same name, and not the same picture twice in a row', () => {
+  const same = [['teddy', 'bear'], ['mug', 'cup'], ['ant', 'bug']];
+  let again = 0; let twice = 0;
+  for (const good of [1, 0.2]) for (let s = 1; s < 60; s += 1) {
+    const { tasks } = play(40, good, dice(s * 76543));
+    for (const [i, t] of tasks.entries()) {
+      for (const [a, b] of same) assert.ok(!(t.choices.includes(a) && t.choices.includes(b)), `${t.kind} ${t.choices.join()}`);
+      const was = tasks[i - 1];
+      if (i % 5 && t.kind === 'first' && was.kind === 'first' && t.letter === was.letter && WORDS[t.letter].length > 1) { again += 1; if (answerTo(t) === answerTo(was)) twice += 1; }
+    }
+  }
+  assert.ok(again > 20, `${again}`); assert.equal(twice, 0);
+});
+
 test('a letter is heard before it is looked for, and all kinds of games come', () => {
   const { tasks } = play(60, 0.9, dice(5));
   for (const c of ORDER) { const its = tasks.filter((t) => t.letter === c && (t.kind === 'first' || t.kind === 'find')); if (its.length) assert.equal(its[0].kind, 'first', c); }
@@ -63,7 +77,9 @@ test('a letter that went wrong comes back, and holds up the next one', () => {
   assert.ok(!ready(abc) && abc.seen.i.due);
   let n = 0; for (let s = 1; s < 200; s += 1) if (nextAbc(abc, [{ kind: 'find', key: 's', letter: 's' }], dice(s * 7654321)).letter === 'i') n += 1;
   assert.ok(n > 60, `${n} of 199`);
-  assert.deepEqual(learnAbc(abc, { kind: 'find', key: 'i' }, null).seen.i, { n: 4, ok: 2, due: true }, 'shown: no success, and no new slip');
+  assert.deepEqual(learnAbc(abc, { kind: 'find', key: 'i' }, null), abc, 'shown: no success, and no slip');
+  const calm = { open: 5, seen: Object.fromEntries([...'satpi'].map((c) => [c, { n: 1, ok: 1, due: false }])) };
+  assert.ok(ready(learnAbc(calm, { kind: 'first', key: 't' }, null)), 'who waits is not held up by it');
 });
 
 test('from storage only what makes sense', () => {

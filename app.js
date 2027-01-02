@@ -145,7 +145,7 @@ const app = {
   /** Five letter games (phonics.js). They win coins like the sums. */
   letters() {
     const s = app.state;
-    if (asleep(s) || !petOf(s)) { app.home(); return; }
+    if (asleep(s) || !petOf(s) || !s.set.voice) { app.home(); return; }
     if (!app.spelling) app.spelling = { k: 0, coins: 0, had: [], task: null };
     const g = app.spelling;
     if (!g.task) g.task = nextAbc(s.abc, g.had);

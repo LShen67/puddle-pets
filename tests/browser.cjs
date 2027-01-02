@@ -336,12 +336,37 @@ const check = (name, ok, more) => {
         }
       }
     }),
+    'letters, tapped in between': () => run('letters, tapped in between', PHONE, HOME({ stage: 4, abc: { open: 11, seen: {} } }), async (page) => {
+      await enter(page); await listen(page); const said = () => page.evaluate(() => window.said.map((x) => x.id + (x.cut ? ' cut' : '')).join()); const clear = () => page.evaluate(() => { window.said.length = 0; });
+      // in the page itself: so long after something was heard, something is tapped
+      const after = (id, ms, sel, n = 0) => page.evaluate(([x, t, q, i]) => new Promise((ok) => { const from = Date.now(); const look = () => { if (window.said.some((y) => y.id === x) || Date.now() - from > 9000) setTimeout(() => { const e = q === 'right' ? window.pets.app.now.right : document.querySelectorAll(q)[i]; if (e) e.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 })); window.dispatchEvent(new PointerEvent('pointerup')); ok(); }, t); else setTimeout(look, 10); }; look(); }), [id, ms, sel, n]);
+      const wait = (...ids) => page.waitForFunction((l) => { const s = window.said.map((x) => x.id).join(); return s.includes(l); }, ids.join(), { timeout: 15000 });
+      await clear(); await letter(page, 'meet', 'm', ['moon', 'mouse', 'map']); await after('abc.new', 100, '.block'); await after('w.moon', 60, '.pal'); await page.waitForTimeout(900);
+      check('the pet in the bar does not cut off a word', (await said()).endsWith('l.m,w.moon'), await said());
+      await clear(); await letter(page, 'spell', 'cat', ['pig', 'cat', 'tent']); await after('abc.blocks', 50, '.block', 0); await after('l.c', 50, '.block', 1); await after('l.a', 50, '.block', 2); await after('w.cat', 60, '.block', 0); await wait('w.pig', 'w.cat', 'w.tent', 'l.c', 'l.a', 'l.t');
+      check('nor does a block, while the pictures are named', !(await said()).includes('w.cat cut'), await said());
+      await clear(); await after('abc.which', 50, '.block', 2); await wait('abc.which', 'l.t'); check('but when it asks, a tapped block is heard', true);
+      await clear(); await letter(page, 'spell', 'dog', ['pig', 'dog', 'sun']); await asks(page); await clear(); await after('l.d', 430, 'right'); await wait('w.dog'); check('an answer in the middle of the sounds: the three of them come to the end', (await said()).endsWith('l.d,l.o,l.g,w.dog'), await said());
+      await clear(); await letter(page, 'first', 'd', ['sun', 'dog', 'key']); await asks(page); await clear(); await wrongOne(page); await after('l.s', 100, '.pal'); await wait('abc.again', 'l.d', 'l.d'); check('an explanation is not cut off, and then it is asked once', (await said()).replace(/^abc.first cut,|^l.d( cut)?,/, '').startsWith('l.s,w.sun,abc.again,l.d,l.d'), await said());
+    }, { hurry: 1 }),
+    'letters need the voice': async () => {
+      await run('letters need the voice: switched off', PHONE, HOME({ set: { name: 'Sam', voice: false } }), async (page) => {
+        await enter(page); await page.waitForSelector('.round.go'); check('with the voice switched off there are no letter games', await page.locator('.abcs').count() === 0);
+        await page.evaluate(() => window.pets.app.letters()); check('... not by any way', await at(page) === 'Home');
+        await hold(page); await page.click('#g-tab-letters'); check('and the page for grown-ups says why', await page.isVisible('#g-abc-voice'));
+      });
+      await run('letters need the voice: no recordings', PHONE, HOME(), async (page) => {
+        await page.route('**/voice/voice.bin', (r) => r.abort()); await page.reload(); await page.waitForFunction(() => window.pets); await enter(page); await page.waitForSelector('.round.go'); check('without the recordings they wait', !(await page.isVisible('.abcs')));
+        await page.evaluate(() => { window.spoken = []; window.speechSynthesis.speak = (u) => window.spoken.push(u.text); }); await letter(page, 'find', 'g', ['a', 'g', 't']); await asks(page); await page.waitForTimeout(900); check("the device's own voice never says a letter", (await page.evaluate(() => window.spoken)).every((x) => x.length > 3), (await page.evaluate(() => window.spoken)).join());
+        await page.evaluate(() => window.pets.app.home()); await page.unroute('**/voice/voice.bin'); await page.waitForFunction(() => { const b = document.querySelector('.abcs'); return b && !b.hidden; }, null, { timeout: 25000 }); check('and they come as soon as the recordings are there', true);
+      });
+    },
     'letters, left alone': () => run('letters, left alone', PHONE, HOME({ stage: 4, abc: { open: 8, seen: {} } }), async (page) => {
       await enter(page); await letter(page, 'first', 'd', ['sun', 'dog', 'key']); await asks(page);
       await page.evaluate(() => { const real = Date.now; let more = 0; Date.now = () => real() + more; window.skip = (ms) => { more += ms; }; });
       for (let i = 0; i < 3; i += 1) { await page.evaluate(() => window.skip(9000)); await page.waitForTimeout(1000); }
       check('nobody answers: it is asked again, and then a hand shows where', await page.locator('.hand').count() === 1 && await page.evaluate(() => window.pets.app.now.right.classList.contains('glow')));
-      await right(page); await page.waitForFunction(() => window.pets.app.state.abc.seen.d); check('... that is neither right nor wrong', JSON.stringify((await state(page)).abc.seen.d) === '{"n":1,"ok":0,"due":false}');
+      await right(page); await page.waitForFunction(() => window.pets.app.state.coins === 7); check('... that is neither right nor wrong, and wins its coin', !(await state(page)).abc.seen.d && (await state(page)).coins === 7);
       await letter(page, 'find', 'g', ['a', 'g', 't']); await tap(page, '.bar .home'); await page.waitForTimeout(60); await tap(page, '.bar .home'); await page.waitForFunction(() => window.pets.app.now.constructor.name === 'Home');
       await page.waitForTimeout(300); await press(page, '.abcs'); await page.waitForFunction(() => window.pets.app.now.constructor.name === 'Letters'); check('home and back: the same one goes on', await page.evaluate(() => window.pets.app.now.task.key === 'g' && window.pets.app.now.done === 1));
     }),

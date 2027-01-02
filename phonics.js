@@ -57,7 +57,7 @@ export class Letters extends Game {
     return el;
   }
 
-  /** The sound, and its block moves with it. */
+  /** The sound, and its block moves with it. on: is it still wanted? */
   async sounds(times = 2, on = () => true) {
     const { letter } = this.task;
     for (let i = 0; i < times; i += 1) {
@@ -90,12 +90,12 @@ export class Letters extends Game {
   // ---- a new letter: each tap brings something out of it that begins with its sound ----
   async meet() {
     const { scene, task: { letter, choices }, blocks: [block] } = this;
-    const hello = () => this.follow('abc.new', () => this.sounds(2), 'abc.tap');
+    const hello = () => this.follow('abc.new', (on) => this.sounds(2, on), 'abc.tap');
     let waiting = false;
     let tapped = null;
     onTap(block, () => { bounce(block); play('pop'); this.touched = Date.now(); this.point(null); if (tapped) { const ok = tapped; tapped = null; ok(); } });
     popIn(block);
-    this.again = () => { this.touched = Date.now(); this.follow(() => this.sounds(2), 'abc.tap').catch(() => {}); };
+    this.again = () => { this.touched = Date.now(); scene.run(() => this.follow((on) => this.sounds(2, on), 'abc.tap')); };
     const first = new Promise((ok) => { tapped = ok; });          // who taps at once need not listen to all of it
     scene.run(hello);
     waiting = true;
@@ -112,7 +112,7 @@ export class Letters extends Game {
         const r = el.getBoundingClientRect();
         const b = block.getBoundingClientRect();
         el.style.visibility = '';
-        onTap(el, () => { bounce(el); play('tap'); this.touched = Date.now(); if (!this.busy) this.follow(() => this.sounds(1), `w.${id}`).catch(() => {}); });
+        onTap(el, () => { bounce(el); play('tap'); this.touched = Date.now(); if (!this.busy) scene.run(() => this.follow((on) => this.sounds(1, on), `w.${id}`)); });
         const from = `translate(${b.left + b.width / 2 - r.left - r.width / 2}px, ${b.top + b.height / 2 - r.top - r.height / 2}px)`;
         play('hop');
         el.animate([{ transform: `${from} scale(.2)` }, { transform: 'translate(0, -18px) scale(1.1)', offset: 0.75 }, { transform: 'none' }], { duration: takes(480) / (window.petsHurry || 1), easing: 'ease-out' });
@@ -124,11 +124,13 @@ export class Letters extends Game {
       this.touched = Date.now();
     }
     waiting = false;
+    this.busy = true;                      // now it says something itself
     return null;
   }
 
   /** The pictures come, each with its name: a mug might also be called a cup. */
   async name(ids) {
+    this.busy = true;
     const cards = ids.map((id) => ({ el: this.picture(id, null), id, right: id === answerTo(this.task) }));
     for (const c of cards) c.el.classList.add('later');
     for (const c of cards) {
@@ -148,12 +150,18 @@ export class Letters extends Game {
     popIn(block);
     this.again = null;
     const cards = await this.name(choices);
-    onTap(block, () => { this.touched = Date.now(); scene.run(() => this.follow(() => this.sounds(1))); });
+    this.repeats(block);
     return this.choose(cards, {
-      ask: () => scene.run(() => this.follow(this.brief ? 'abc.again' : 'abc.first', () => { this.brief = false; return this.sounds(2); })),
+      ask: () => scene.run(() => this.follow(this.short() ? 'abc.again' : 'abc.first', (on) => this.sounds(2, on))),
       wrong: (card) => this.slip(card, [`l.${beginsWith(card.id)}`, `w.${card.id}`]),
     });
   }
+
+  /** A tap on it says the sound once more; but not while something is being explained, or when it is solved. */
+  repeats(el) { onTap(el, () => { this.touched = Date.now(); if (this.busy) { bounce(el); play('tap'); } else this.scene.run(() => this.follow((on) => this.sounds(1, on))); }); }
+
+  /** Right after an explanation the question is a short one. */
+  short() { const was = this.brief; this.brief = false; return was; }
 
   /** What was tapped is named, so that the two can be compared. */
   async slip(card, ids) {
@@ -169,17 +177,18 @@ export class Letters extends Game {
     popIn(ear);
     const cards = choices.map((c, i) => { const el = make('button.card', { 'aria-label': c, 'data-l': c }, `<b>${c}</b>`); popIn(el, 150 + i * 130); return { el, id: c, right: c === letter }; });
     this.cards.append(...cards.map((c) => c.el));
-    onTap(ear, () => { this.touched = Date.now(); scene.run(() => this.follow(() => this.sounds(1))); });
+    this.repeats(ear);
     await scene.wait(400);
     return this.choose(cards, {
-      ask: () => scene.run(() => this.follow(this.brief ? 'abc.again' : 'abc.find', () => { this.brief = false; return this.sounds(2); })),
+      ask: () => scene.run(() => this.follow(this.short() ? 'abc.again' : 'abc.find', (on) => this.sounds(2, on))),
       wrong: (card) => this.slip(card, [sound(card.id), sound(card.id)]),
     });
   }
 
   // ---- three letters, one word ----
-  async blend(gap = 60) {
+  async blend(gap = 60, on = () => true) {
     for (const b of this.blocks) {
+      if (!on()) return false;
       bounce(b);
       if (!(await this.scene.say(sound(b.dataset.l)))) return false;
       await this.scene.wait(gap);
@@ -200,7 +209,9 @@ export class Letters extends Game {
     for (const [i, b] of blocks.entries()) {
       onTap(b, () => {
         this.touched = Date.now(); this.point(null);
-        bounce(b); play('pop');
+        bounce(b);
+        if (this.busy) { play('tap'); return; }          // the pictures are being named, or it is solved
+        play('pop');
         this.telling = null;
         const turn = i === next;          // (in any order they can be heard, but the word is read from left to right)
         if (turn) { next += 1; b.classList.add('told'); mark(); } else if (waiting) return;
@@ -220,7 +231,7 @@ export class Letters extends Game {
     this.again = null;
     const cards = await this.name(choices);
     return this.choose(cards, {
-      ask: () => scene.run(() => this.follow(() => this.blend(), ...(this.brief ? [] : ['abc.which']), () => { this.brief = false; })),
+      ask: () => { const short = this.short(); scene.run(() => this.follow((on) => this.blend(60, on), ...(short ? [] : ['abc.which']))); },
       wrong: (card) => this.slip(card, [`w.${card.id}`]),
     });
   }

@@ -13,6 +13,9 @@ export const WORDS = {
 export const ALL = ORDER.flatMap((c) => WORDS[c]);
 /** Words of three letters that say just what they are written like */
 export const SPELL = ['tap', 'pan', 'map', 'pig', 'dog', 'cat', 'pen', 'net', 'sun', 'nut', 'cup', 'mug', 'hen', 'hat', 'bus', 'bed', 'bag', 'bug', 'fan', 'log'];
+// Pictures that have two right names: a teddy is a bear, a mug is a cup, an ant is a bug. Never both of them.
+const SAME = [['teddy', 'bear'], ['mug', 'cup'], ['ant', 'bug']];
+const twins = (a, b) => SAME.some((x) => x.includes(a) && x.includes(b));
 // Too much alike for somebody who has just met one of them: to the ear, or to the eye
 const NEAR = { a: 'eu', e: 'ai', i: 'e', o: 'u', u: 'ao', m: 'n', n: 'mh', b: 'dp', d: 'bpt', p: 'bd', t: 'd', c: 'g', k: 'g', g: 'c', s: 'f', f: 'st', h: 'n', l: 'i', r: 'n' };
 const near = (a, b) => soundOf(a) === soundOf(b) || (NEAR[a] || '').includes(b) || (NEAR[b] || '').includes(a);
@@ -53,10 +56,10 @@ export function nextAbc(abc, before = [], rnd = Math.random) {
   if (words.length && last.kind !== 'meet' && last.kind !== 'spell' && rnd() < (open.some((c) => had(c).due) ? 0.25 : 0.5)) {          // (a letter that went wrong comes first)
     const key = weighed(words, (w) => (had(w).due ? 5 : had(w).ok ? 1 : 3), rnd);
     // at first the beginning alone tells which it is; later another one begins the same way
-    const others = mixed([...new Set([...SPELL, 'sock', 'apple', 'moon', 'fish', 'egg'])].filter((w) => w !== key && !near(w[0], key[0])), rnd);
+    const others = mixed([...new Set([...SPELL, 'sock', 'apple', 'moon', 'fish', 'egg'])].filter((w) => w !== key && !near(w[0], key[0]) && !twins(w, key)), rnd);
     const same = had(key).ok ? SPELL.filter((w) => w !== key && w[0] === key[0]) : [];
     const two = same.length ? [some(same, rnd)] : [];
-    for (const w of others) if (two.length < 2 && !two.some((x) => near(x[0], w[0]))) two.push(w);
+    for (const w of others) if (two.length < 2 && !two.some((x) => near(x[0], w[0]) || twins(x, w))) two.push(w);
     return { kind: 'spell', key, letter: key[0], choices: mixed([key, ...two], rnd) };
   }
   const newest = open[open.length - 1];
@@ -73,9 +76,12 @@ export function nextAbc(abc, before = [], rnd = Math.random) {
     for (const c of others) if (two.length < 2 && !two.some((x) => soundOf(x) === soundOf(c))) two.push(c);
     return { kind, key: letter, letter, choices: mixed([letter, ...two], rnd) };
   }
+  // (the same letter twice in a row: then with another picture, if it has one)
+  const others = WORDS[letter].filter((w) => !(last.choices || []).includes(w));
+  const right = some(others.length && last.kind !== 'meet' ? others : WORDS[letter], rnd);
   const two = [];
-  for (const c of mixed(ORDER.filter(fits), rnd)) if (two.length < 2 && !two.some((x) => soundOf(letterOf(x)) === soundOf(c))) two.push(some(WORDS[c], rnd));
-  return { kind, key: letter, letter, choices: mixed([some(WORDS[letter], rnd), ...two], rnd) };
+  for (const c of mixed(ORDER.filter(fits), rnd)) { const w = some(WORDS[c].filter((x) => ![right, ...two].some((y) => twins(x, y))), rnd); if (w && two.length < 2 && !two.some((x) => soundOf(letterOf(x)) === soundOf(c))) two.push(w); }
+  return { kind, key: letter, letter, choices: mixed([right, ...two], rnd) };
 }
 /** The right one among the choices */
 export const answerTo = ({ kind, key, letter, choices }) => (kind === 'first' ? choices.find((w) => soundOf(letterOf(w)) === soundOf(letter)) : key);
@@ -85,8 +91,9 @@ export const beginsWith = (word) => soundOf(letterOf(word));
 /** After a game. first: right at the first try? null: it had been shown. -> the new abc */
 export function learnAbc(abc, { kind, key }, first) {
   if (kind === 'meet') return { ...abc, open: Math.max(abc.open, ORDER.indexOf(key) + 1) };
+  if (first === null) return abc;          // it says nothing about what is known: neither right nor wrong
   const had = abc.seen[key] || { n: 0, ok: 0, due: false };
-  return { ...abc, seen: { ...abc.seen, [key]: first === null ? { n: had.n + 1, ok: had.ok, due: !!had.due } : { n: had.n + 1, ok: had.ok + (first ? 1 : 0), due: !first } } };
+  return { ...abc, seen: { ...abc.seen, [key]: { n: had.n + 1, ok: had.ok + (first ? 1 : 0), due: !first } } };
 }
 /** From storage: only what makes sense */
 export function readAbc(x) {
