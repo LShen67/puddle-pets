@@ -208,17 +208,19 @@ const check = (name, ok, more) => {
     'tapping in between': () => run('tapping in between', PHONE, HOME({ coins: 2, stage: 6, less: { stage: 5 }, own: ['drum'], pets: [{ kind: 'piglet', fed: 2, wear: {}, muddy: false, wish: 'cake' }] }), async (page) => {
       // what is heard, and what is cut off before its end
       await listen(page); const said = () => page.evaluate(() => window.said.map((x) => `${x.id}${x.cut ? ' cut' : ''}`)); const clear = () => page.evaluate(() => { window.said.length = 0; }); const wait = (id) => page.waitForFunction((x) => window.said.some((y) => y.id === x), id, { timeout: 9000 });
-      await enter(page); await page.waitForFunction(() => window.said.length); await page.waitForTimeout(200); await tap(page, '.bankbox'); await wait('want.cake'); let l = await said(); check('the coins are said to the end, whatever the pet wanted to say', l.includes('n2') && l.indexOf('want.cake') > l.indexOf('n2'), l.join());
-      await clear(); await tap(page, '.wish'); await page.waitForTimeout(400); await tap(page, '.extra.drum'); await wait('letsplay'); l = await said(); check('and the drum as well', l.join() === 'need1 cut,i.drum,letsplay', l.join());
+      // taps in the page itself, so long after something was heard, however slow the machine is
+      const after = (id, ms, sel, n = 0) => page.evaluate(([x, t, q, i]) => new Promise((ok) => { const from = Date.now(); const look = () => { if (window.said.some((y) => y.id.startsWith(x)) || Date.now() - from > 9000) setTimeout(() => { const e = document.querySelectorAll(q)[i]; if (e) e.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 })); window.dispatchEvent(new PointerEvent('pointerup')); ok(); }, t); else setTimeout(look, 20); }; look(); }), [id, ms, sel, n]);
+      await enter(page); await after('hello', 200, '.bankbox'); await wait('want.cake'); let l = await said(); check('the coins are said to the end, whatever the pet wanted to say', l.includes('n2') && l.indexOf('want.cake') > l.indexOf('n2'), l.join());
+      await clear(); await tap(page, '.wish'); await after('need1', 300, '.extra.drum'); await wait('letsplay'); l = await said(); check('and the drum as well', l.join() === 'need1 cut,i.drum,letsplay', l.join());
       // the shop: what was too dear is forgotten when something else is tapped
-      await page.evaluate(() => window.pets.app.shop('toys')); await page.waitForTimeout(300); await clear(); await press(page, '.ware', 3); await page.waitForTimeout(500); await press(page, '.tab', 2); await page.waitForTimeout(2600); l = await said(); check('another shelf: nothing more about the dear thing', l.join() === 'need3 cut,cat.wear' && await page.locator('.hand').count() === 0, l.join());
+      await page.evaluate(() => window.pets.app.shop('toys')); await page.waitForTimeout(300); await clear(); await press(page, '.ware', 3); await after('need3', 300, '.tab', 2); await wait('cat.wear'); await page.waitForTimeout(2600); l = await said(); check('another shelf: nothing more about the dear thing', l.join() === 'need3 cut,cat.wear' && await page.locator('.hand').count() === 0, l.join());
       // paying: who stops halfway is reminded
       await page.evaluate(() => { window.pets.app.state.coins = 6; window.pets.app.pay('drum', 'shop'); window.pets.app.state.own = []; window.pets.app.pay('drum', 'shop'); }); await page.waitForTimeout(500); await press(page, '.purse .coinb', 0); await wait('n1'); await page.waitForTimeout(900); await clear(); await page.evaluate(() => { const now = Date.now; Date.now = () => now() + 9000; }); await page.waitForSelector('.pay .hand', { timeout: 5000 }); check('who stops halfway is reminded', (await said())[0].startsWith('pay4'), (await said()).join());
       // one tap moves them all: the sentence with the number is said to its end
       for (const [what, f, first] of [['adding', put, 'rocket3'], ['taking away', less, 'in.rocket3']]) { await clear(); await f(page, 'rocket', 3, what === 'adding' ? 2 : 1); await page.waitForFunction(() => document.querySelector('.thing:not(.going)') || window.pets.app.now.letGo); await page.waitForTimeout(500); await everybodyIn(page); await page.waitForTimeout(300); l = await said(); check(`${what}, one tap for all: nothing is cut`, l[0].startsWith(first) && !l.some((x) => /cut/.test(x)), l.join()); }
       // find it: three others, and there is help. And nobody counts into an explanation
       await put(page, 'bus', 5, 4); await everybodyIn(page); await page.waitForFunction(() => window.pets.app.now.asking); await press(page, '.card[data-n="8"]'); await page.waitForFunction(() => window.pets.app.now.finding && !window.pets.app.now.busy, null, { timeout: 20000 }); await page.waitForTimeout(1800); await clear(); for (const i of [0, 4, 2]) { await press(page, '.seat', i); await page.waitForTimeout(1100); } await wait('find9'); l = await said(); check('three other friends, and it is asked again', l.join() === 'n1,n5,n3,find9', l.join()); check('with a hand on the right card', await page.evaluate(() => { const h = document.querySelector('.hand'); const c = document.querySelector('.card[data-n="9"]').getBoundingClientRect(); const a = h && h.getBoundingClientRect(); return !!a && a.left < c.right && a.right > c.left && a.top < c.bottom && a.bottom > c.top; }));
-      await clear(); await press(page, '.card[data-n="10"]'); await wait('n4'); await press(page, '.seat', 1); await page.waitForTimeout(700); await press(page, '.seat', 0); await wait('n6'); l = await said(); check('a tap does not count into the counting', l.join() === 'is10,together,n1,n2,n3,n4,n5,n6', l.join());
+      await clear(); await press(page, '.card[data-n="10"]'); await after('n3', 100, '.seat', 1); await after('n4', 100, '.seat', 0); await wait('n6'); l = await said(); check('a tap does not count into the counting', l.join() === 'is10,together,n1,n2,n3,n4,n5,n6', l.join());
       await less(page, 'bus', 5, 2); await page.evaluate(() => { window.pets.app.state.less.stage = 2; }); await page.waitForFunction(() => window.pets.app.now.letGo); check('the sign on the bus: first all', await page.textContent('.sign') === '5'); await press(page, '.seat', 1); await page.waitForTimeout(300); check('and nothing that is not true any more', await page.textContent('.sign') === '');
     }, { hurry: 1 }),
 
@@ -287,7 +289,7 @@ const check = (name, ok, more) => {
       check('and it does not jump about when they dance', at[1] - at[0] < 3, at.join());
     }, { hurry: 7 }),
 
-    'wrong answers': () => run('wrong answers', PHONE, HOME({ stage: 2 }), async (page) => {
+    'wrong answers': () => run('wrong answers', PHONE, HOME({ stage: 2, set: { name: 'Sam', less: 0 } }), async (page) => {
       await enter(page);
       await page.evaluate(() => window.pets.app.round());
       const s = await sum(page, 2);
@@ -384,7 +386,7 @@ const check = (name, ok, more) => {
       await enter(page); await page.waitForSelector('.wish');
       for (const [width, height] of [[320, 568], [390, 844], [768, 1024], [844, 390]]) {
         await page.setViewportSize({ width, height }); await page.waitForTimeout(200); await page.evaluate(() => { window.petsHeard.length = 0; });
-        await tap(page, '.extra.teddy'); await page.waitForTimeout(40); check(`${width}x${height}: the teddy can be tapped, next to the pet`, (await heard(page)).join() === 'i.teddy', (await heard(page)).join());
+        await tap(page, '.extra.teddy'); await page.waitForTimeout(40); check(`${width}x${height}: the teddy can be tapped, next to the pet`, (await heard(page)).filter((x) => x !== 'want.cake').join() === 'i.teddy', (await heard(page)).join());          // (it may just be asking for its cake again)
         const got = []; for (let i = 7; i >= 0; i -= 1) { await tap(page, '.others > .head', i); await page.waitForTimeout(120); got.push((await state(page)).at); }
         check('and each of the pets', got.join() === '7,6,5,4,3,2,1,0', got.join());
       }
