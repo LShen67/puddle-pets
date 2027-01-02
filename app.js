@@ -123,7 +123,7 @@ const local = { getItem: (k) => localStorage.getItem(k), setItem: (k, v) => loca
 /** The family's own voices: shared when a grown-up wants it. One that has just come is the next to be heard. */
 const share = createShare({
   storage: local,
-  voices: { list: voices, name: call, save: async (...x) => { const id = await take(...x); if (id) newOwn(id); }, drop },
+  voices: { list: voices, name: call, save: async (...x) => { const id = await take(...x); if (id) newOwn(id); }, drop, has: async (name) => (await voices()).some((v) => v.name === name) },
   shown(news) { if (news) voices().then(setOwn, () => {}); document.dispatchEvent(new CustomEvent('shared', { detail: news })); },
 });
 const sync = createSync({
@@ -183,6 +183,7 @@ function catchUp() {
   if (text === kept || text === null) return;
   kept = text;
   app.state = read(text);
+  app.heard();
   app.going = null;
   if (app.now) app.title();
 }
@@ -232,8 +233,19 @@ invited();
 sync.now();
 if (/[?&]test\b/.test(location.search)) window.pets = { app, play, buy, read };       // for the tests in a browser
 
-// A copy for use without the internet. A newer version takes over once this page has everything it needs, and is seen the
-// next time the app is opened.
+// A copy for use without the internet. A newer version takes over once this page has everything it needs.
+// An app on the Home Screen is seldom really closed. So it asks for a newer version by itself, and begins anew with it when
+// nothing is lost by that: at the cover, when it comes back after a while, or when it lies about at home. (The coins in the
+// row of five are only known to this page: so a round that has begun goes on, unless it was left for long.)
+let newer = false;
+let left = 0;                            // when it was last put away
+function anew() {
+  const { now } = app;
+  if (!newer || document.getElementById('grown').open || location.hash.startsWith('#sync=')) return;
+  const waits = now instanceof Title ? !now.started && document.activeElement.tagName !== 'INPUT' : now instanceof Home ? nobody() && !now.busy : false;
+  const away = left ? Date.now() - left : 0;
+  if (waits || away > (app.going ? 10 * 60e3 : now instanceof Pay || now instanceof Party ? Infinity : 20e3)) { newer = false; location.reload(); }
+}
 if ('serviceWorker' in navigator && /(^|\.)(github\.io|localhost)$/.test(location.hostname)) {
   const loaded = new Promise((ready) => {
     const soon = () => setTimeout(ready, 1500);
@@ -241,6 +253,12 @@ if ('serviceWorker' in navigator && /(^|\.)(github\.io|localhost)$/.test(locatio
     else window.addEventListener('load', soon, { once: true });
   });
   // Only when the voice is here: both load the same two megabytes, and on a slow line the child would wait twice as long.
+  const had = navigator.serviceWorker.controller;            // (the very first copy is no news)
+  if (had) navigator.serviceWorker.addEventListener('controllerchange', () => { newer = true; anew(); });
+  let looked = Date.now();
+  const look = () => { if (document.hidden || Date.now() - looked < 15 * 60e3) return; looked = Date.now(); navigator.serviceWorker.getRegistration().then((reg) => reg && reg.update()).catch(() => {}); };
+  setInterval(() => { look(); anew(); }, 5000);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { left = Date.now(); return; } anew(); left = 0; look(); });
   Promise.race([load(), new Promise((ok) => { setTimeout(ok, 60e3); })]).then(() => navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' })).then(async (reg) => {
     await Promise.all([loaded, document.fonts.ready]);
     const swap = () => { if (reg.waiting) reg.waiting.postMessage('take-over'); };

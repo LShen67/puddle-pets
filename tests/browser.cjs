@@ -21,6 +21,8 @@ const check = (name, ok, more) => {
 
 (async () => {
   let up = true;
+  let version = '';                        // a newer one, for the test of the update
+  let mixed = false;                       // is one of its files still the old one?
   const asked = [];
   const server = http.createServer((q, r) => {
     asked.push(q.url);
@@ -28,6 +30,11 @@ const check = (name, ok, more) => {
     if (!up || !file.startsWith(ROOT) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) { r.writeHead(404); r.end(); return; }
     r.writeHead(200, { 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream' });
     if (q.url === '/puddle-pets/voice/voice.bin') { setTimeout(() => { asked.push('the voice is there'); r.end(fs.readFileSync(file)); }, 700); return; }
+    if (version && /\/(sw\.js|index\.html)?$/.test(q.url.split('?')[0])) {
+      const page = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8').replace('<html ', `<html data-version="${version}" `);
+      const mark = mixed ? 'another one' : require('crypto').createHash('sha256').update(page).digest('hex').slice(0, 16);
+      r.end(/sw\.js$/.test(file) ? fs.readFileSync(file, 'utf8').replace(/const VERSION = '\w+'/, `const VERSION = '${version}'`).replace(/'index\.html': '\w+'/, `'index.html': '${mark}'`) : page); return;
+    }
     r.end(fs.readFileSync(file));
   });
   await new Promise((ok) => { server.listen(0, ok); });
@@ -94,6 +101,8 @@ const check = (name, ok, more) => {
     await press(page, `.card[data-n="${s.total}"]`);
     return s;
   }
+  /** Notes what is heard: { id, cut: was it stopped well before its end? } */
+  const listen = (page) => page.evaluate(() => { window.said = []; const start = AudioBufferSourceNode.prototype.start; AudioBufferSourceNode.prototype.start = function (...x) { if (!this.loop && !this.buffer.made) { const s = { id: window.petsHeard[window.petsHeard.length - 1], end: performance.now() + this.buffer.duration * 1000, cut: false }; window.said.push(s); const stop = this.stop.bind(this); this.stop = (t) => { if (performance.now() < s.end - 130) s.cut = true; stop(t); }; } return start.apply(this, x); }; });
   /** Puts up one to take away: a are there, b leave. */
   const less = (page, theme, a, b) => page.evaluate(([t, x, y]) => { const app = window.pets.app; const from = Math.max(1, Math.min(8, x - y - 1)); window.petsHeard.length = 0; app.going = { themes: Array(5).fill(t), less: Array(5).fill(true), k: 1, coins: 0, sum: { a: x, b: y, total: x - y, less: true, choices: [from, from + 1, from + 2] } }; app.sum(); }, [theme, a, b]);
   /** Puts up one certain sum. */
@@ -122,7 +131,7 @@ const check = (name, ok, more) => {
       check('there is no going on without one', await page.isHidden('.yes'));
       await page.waitForTimeout(350); await tap(page, '.pick', 5); await page.waitForTimeout(60); await tap(page, '.pick', 3); await page.waitForTimeout(400);
       check('each says what it is', (await heard(page)).includes('a.bunny') && (await heard(page)).includes('a.puppy'));
-      await tap(page, '.yes');
+      await tap(page, '.yes'); const so = (await heard(page)).length; await press(page, '.pick', 5); await page.waitForTimeout(60); check('after "yes" another pet is no choice any more', !(await heard(page)).slice(so).some((x) => /^a\./.test(x)) && !(await page.locator('.pick.on').getAttribute('aria-label')).includes('dino'));
       await page.waitForFunction(() => window.pets.app.now.constructor.name === 'Sum');
       const s = await five(page);
       check('five sums, the first in the puddle, all small', s[0].theme === 'puddle' && s.every((x) => x.total <= 5 && x.seats === x.total), s.map((x) => `${x.theme} ${x.a}+${x.b}`).join(', '));
@@ -195,6 +204,28 @@ const check = (name, ok, more) => {
       await put(page, 'rocket', 5, 4); await everybodyIn(page); await page.waitForFunction(() => window.pets.app.now.asking); const real = await page.evaluate(() => { window.skip = 0; const now = Date.now; Date.now = () => now() + window.skip; return 1; }); for (let i = 0; i < 60 && real && !(await page.locator('.sum .hand').count()); i += 1) { await page.evaluate(() => { if (!window.pets.app.now.counting) window.skip += 9000; }); await page.waitForTimeout(160); if (await page.evaluate(() => window.skip > 54e3)) break; }
       check('a hand shows the right card in the end', await page.evaluate(() => { const h = document.querySelector('.hand'); const c = document.querySelector('.card[data-n="9"]'); if (!h || !c) return false; const a = h.getBoundingClientRect(); const b = c.getBoundingClientRect(); return a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top; })); await press(page, '.seat', 8); check('and the friend counts there as well', await over());
     }),
+
+    'tapping in between': () => run('tapping in between', PHONE, HOME({ coins: 2, stage: 6, less: { stage: 5 }, own: ['drum'], pets: [{ kind: 'piglet', fed: 2, wear: {}, muddy: false, wish: 'cake' }] }), async (page) => {
+      // what is heard, and what is cut off before its end
+      await listen(page); const said = () => page.evaluate(() => window.said.map((x) => `${x.id}${x.cut ? ' cut' : ''}`)); const clear = () => page.evaluate(() => { window.said.length = 0; }); const wait = (id) => page.waitForFunction((x) => window.said.some((y) => y.id === x), id, { timeout: 9000 });
+      await enter(page); await page.waitForFunction(() => window.said.length); await page.waitForTimeout(200); await tap(page, '.bankbox'); await wait('want.cake'); let l = await said(); check('the coins are said to the end, whatever the pet wanted to say', l.includes('n2') && l.indexOf('want.cake') > l.indexOf('n2'), l.join());
+      await clear(); await tap(page, '.wish'); await page.waitForTimeout(400); await tap(page, '.extra.drum'); await wait('letsplay'); l = await said(); check('and the drum as well', l.join() === 'need1 cut,i.drum,letsplay', l.join());
+      // the shop: what was too dear is forgotten when something else is tapped
+      await page.evaluate(() => window.pets.app.shop('toys')); await page.waitForTimeout(300); await clear(); await press(page, '.ware', 3); await page.waitForTimeout(500); await press(page, '.tab', 2); await page.waitForTimeout(2600); l = await said(); check('another shelf: nothing more about the dear thing', l.join() === 'need3 cut,cat.wear' && await page.locator('.hand').count() === 0, l.join());
+      // paying: who stops halfway is reminded
+      await page.evaluate(() => { window.pets.app.state.coins = 6; window.pets.app.pay('drum', 'shop'); window.pets.app.state.own = []; window.pets.app.pay('drum', 'shop'); }); await page.waitForTimeout(500); await press(page, '.purse .coinb', 0); await wait('n1'); await page.waitForTimeout(900); await clear(); await page.evaluate(() => { const now = Date.now; Date.now = () => now() + 9000; }); await page.waitForSelector('.pay .hand', { timeout: 5000 }); check('who stops halfway is reminded', (await said())[0].startsWith('pay4'), (await said()).join());
+      // one tap moves them all: the sentence with the number is said to its end
+      for (const [what, f, first] of [['adding', put, 'rocket3'], ['taking away', less, 'in.rocket3']]) { await clear(); await f(page, 'rocket', 3, what === 'adding' ? 2 : 1); await page.waitForFunction(() => document.querySelector('.thing:not(.going)') || window.pets.app.now.letGo); await page.waitForTimeout(500); await everybodyIn(page); await page.waitForTimeout(300); l = await said(); check(`${what}, one tap for all: nothing is cut`, l[0].startsWith(first) && !l.some((x) => /cut/.test(x)), l.join()); }
+      // find it: three others, and there is help. And nobody counts into an explanation
+      await put(page, 'bus', 5, 4); await everybodyIn(page); await page.waitForFunction(() => window.pets.app.now.asking); await press(page, '.card[data-n="8"]'); await page.waitForFunction(() => window.pets.app.now.finding && !window.pets.app.now.busy, null, { timeout: 20000 }); await page.waitForTimeout(1800); await clear(); for (const i of [0, 4, 2]) { await press(page, '.seat', i); await page.waitForTimeout(1100); } await wait('find9'); l = await said(); check('three other friends, and it is asked again', l.join() === 'n1,n5,n3,find9', l.join()); check('with a hand on the right card', await page.evaluate(() => { const h = document.querySelector('.hand'); const c = document.querySelector('.card[data-n="9"]').getBoundingClientRect(); const a = h && h.getBoundingClientRect(); return !!a && a.left < c.right && a.right > c.left && a.top < c.bottom && a.bottom > c.top; }));
+      await clear(); await press(page, '.card[data-n="10"]'); await wait('n4'); await press(page, '.seat', 1); await page.waitForTimeout(700); await press(page, '.seat', 0); await wait('n6'); l = await said(); check('a tap does not count into the counting', l.join() === 'is10,together,n1,n2,n3,n4,n5,n6', l.join());
+      await less(page, 'bus', 5, 2); await page.evaluate(() => { window.pets.app.state.less.stage = 2; }); await page.waitForFunction(() => window.pets.app.now.letGo); check('the sign on the bus: first all', await page.textContent('.sign') === '5'); await press(page, '.seat', 1); await page.waitForTimeout(300); check('and nothing that is not true any more', await page.textContent('.sign') === '');
+    }, { hurry: 1 }),
+
+    'less movement, every number': () => run('less movement, every number', PHONE, HOME({ stage: 4, coins: 6 }), async (page) => {
+      await listen(page); await enter(page); await put(page, 'puddle', 4, 1); await everybodyIn(page); await page.waitForTimeout(200); let l = await page.evaluate(() => window.said.filter((x) => /^n\d/.test(x.id)).map((x) => `${x.id}${x.cut ? ' cut' : ''}`)); check('no number is cut off by the next one', l.join() === 'n1,n2,n3,n4,n5', l.join());
+      await page.evaluate(() => { window.pets.app.pay('teddy', 'shop'); window.said.length = 0; }); await page.waitForTimeout(500); await page.evaluate(() => { window.said.length = 0; }); for (let i = 0; i < 4; i += 1) await press(page, '.purse .coinb', i); await page.waitForSelector('.till.open', { timeout: 15000 }); l = await page.evaluate(() => window.said.filter((x) => /^n\d/.test(x.id)).map((x) => `${x.id}${x.cut ? ' cut' : ''}`)); check('nor while paying', l.join() === 'n1,n2,n3,n4', l.join());
+    }, { hurry: 1, reduced: true }),
 
     'taking away': () => run('taking away', PHONE, HOME({ stage: 4, less: { stage: 2, run: 0, slips: 0 } }), async (page) => {
       await enter(page); const word = { puddle: 'friends', apples: 'apples', bus: 'friends', rocket: 'stars' }; const ready = () => page.waitForFunction(() => window.pets.app.now.letGo, null, { timeout: 15000 }); const asked = () => page.waitForFunction(() => window.pets.app.now.asking, null, { timeout: 15000 });
@@ -659,6 +690,20 @@ const check = (name, ok, more) => {
 
     'calm': () => run('calm', PHONE, HOME({ stage: 1 }), async (page) => { await enter(page); await page.evaluate(() => { window.mud = 0; new MutationObserver((l) => { for (const m of l) for (const n of m.addedNodes) if (n.classList && n.classList.contains('mudsplat')) window.mud += 1; }).observe(document.body, { childList: true, subtree: true }); }); await put(page, 'puddle', 2, 1); await sum(page); await page.waitForFunction(() => window.pets.app.now.done === 2, null, { timeout: 15000 }); check('with less movement it works as well', await page.locator('.bit').count() === 0); check('and no mud flashes up', await page.evaluate(() => window.mud) === 0, await page.evaluate(() => window.mud)); }, { reduced: true }),
 
+    'a newer version': () => run('a newer version', PHONE, HOME(), async (page) => {
+      const has = () => page.evaluate(() => document.documentElement.dataset.version || ''); const ask = () => page.evaluate(() => navigator.serviceWorker.getRegistration().then((r) => r.update()));
+      await page.waitForFunction(() => navigator.serviceWorker.controller, null, { timeout: 20000 }); await page.reload(); await page.waitForFunction(() => window.pets); await page.waitForTimeout(2300);
+      // in the middle of a sum nothing happens; when the app comes back after a while, it is the new one, and nothing is lost
+      await enter(page); await put(page, 'puddle', 2, 1); version = 'aaaaaaaaaaaa'; await ask(); await page.waitForTimeout(2500); check('a sum is not interrupted by a newer version', await at(page) === 'Sum' && await has() === '');
+      const away = (ms) => page.evaluate((g) => { const now = Date.now; Object.defineProperty(document, 'hidden', { value: true, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); Date.now = () => now() + g; Object.defineProperty(document, 'hidden', { value: false, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); }, ms);
+      await away(3 * 60e3); await page.waitForTimeout(600); check('nor by three minutes away: the round goes on', await at(page) === 'Sum' && await has() === ''); await Promise.all([page.waitForEvent('load', { timeout: 9000 }), away(11 * 60e3)]); await page.waitForFunction(() => window.pets);
+      check('after a long while away it is the new one', await has() === 'aaaaaaaaaaaa' && (await state(page)).coins === 6, await has());
+      // right after publishing one of the files is still the old one: then the whole copy waits
+      await page.waitForTimeout(2300); mixed = true; version = 'cccccccccccc'; await ask().catch(() => {}); await page.waitForTimeout(2500); check('a mixture of old and new is never kept', await has() === 'aaaaaaaaaaaa' && await page.evaluate(() => navigator.serviceWorker.getRegistration().then((r) => !r.waiting && !r.installing))); mixed = false;
+      // at the cover it comes at once, and only once
+      await page.waitForTimeout(2300); let loads = 0; page.on('load', () => { loads += 1; }); version = 'bbbbbbbbbbbb'; await ask(); await page.waitForFunction(() => document.documentElement.dataset.version === 'bbbbbbbbbbbb' && window.pets, null, { timeout: 12000 }).catch(() => {}); await page.waitForTimeout(3000); check('at the cover it comes at once, and only once', await has() === 'bbbbbbbbbbbb' && loads === 1, `${await has()} ${loads}`); version = '';
+    }, { host: 'localhost' }),
+
     'without the internet': () => run('without the internet', PHONE, HOME(), async (page) => {
       await page.waitForFunction(() => navigator.serviceWorker.controller, null, { timeout: 20000 }); await page.waitForTimeout(600); up = false;
       check('the voice is fetched first, then the copy', asked.indexOf('/puddle-pets/sw.js') > asked.indexOf('the voice is there'), `${asked.indexOf('the voice is there')} ${asked.indexOf('/puddle-pets/sw.js')}`);
@@ -690,7 +735,7 @@ const check = (name, ok, more) => {
   const inside = async (page, sel) => !(await outside(page, sel));
 
   // every screen in every shape: nothing outside, nothing too small for a small finger, and the cards never on top of what is counted
-  for (const [width, height] of [[320, 568], [360, 640], [390, 844], [430, 932], [568, 320], [740, 360], [844, 390], [768, 1024], [1024, 768], [841, 701], [820, 1180], [1180, 820], [1366, 768]]) {
+  for (const [width, height] of [[320, 568], [360, 640], [390, 844], [430, 932], [568, 320], [740, 360], [844, 390], [768, 1024], [1024, 768], [841, 701], [678, 820], [820, 1180], [1180, 820], [1366, 768]]) {
     all[`${width}x${height}`] = () => run(`${width}x${height}`, { viewport: { width, height }, hasTouch: true }, HOME({ coins: 20, stage: 4, pets: [{ kind: 'bunny', fed: 20, wear: { hat: 'crown', neck: 'scarf', feet: 'wellies' }, wish: 'cake' }, { kind: 'dino', fed: 0, wear: {} }], own: ['ball', 'teddy', 'drum', 'kite', 'flowers', 'pinwheel', 'tent', 'slide', 'crown', 'scarf', 'wellies'] }), async (page) => {
       const bad = [];
       const see = async (what, sel) => { await still(page); const o = await outside(page, sel); if (o) bad.push(`${what}: ${o}`); };
@@ -748,8 +793,8 @@ const check = (name, ok, more) => {
 
   // three at a time; the one without the internet switches the server off, so it goes last and alone
   const jobs = Object.entries(all).filter(([n]) => !process.env.ONLY || n.includes(process.env.ONLY));
-  const last = jobs.findIndex(([n]) => n === 'without the internet');
-  const alone = last >= 0 ? jobs.splice(last, 1) : [];
+  const alone = jobs.filter(([n]) => ['a newer version', 'without the internet'].includes(n));
+  for (const j of alone) jobs.splice(jobs.indexOf(j), 1);
   const part = (process.env.PART || '1/1').split('/').map(Number);
   const mine = jobs.filter((_, i) => i % part[1] === part[0] - 1);
   const next = async () => { for (let j; (j = mine.shift());) await j[1](); };

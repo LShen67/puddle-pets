@@ -2,7 +2,7 @@
 // adding with a finger: each friend that is tapped goes in, and is counted aloud. Taking away is told the other way round:
 // all are there, some want to leave, and each one that is tapped goes. How many are left?
 
-import { Scene, animate, bounce, burst, confetti, fly, make, mudOnScreen, nobody, onTap, popIn, still, wobble } from './stage.js';
+import { Scene, animate, bounce, burst, confetti, fly, make, mudOnScreen, nobody, onTap, popIn, still, takes, wobble } from './stage.js';
 import { cheerLasts, counted, family, lasts, play, say, soon } from './audio.js';
 import { animal, ANIMALS } from './animals.js';
 import { apple, coin, ICON, star } from './props.js';
@@ -238,7 +238,7 @@ export class Sum {
       // jump late, and then two would land together, and one number would cut off the other.)
       if (quick) { await scene.wait(110); return; }
       await scene.wait(landed);
-      await scene.wait(Math.max(0, counted(k) - 430));
+      await scene.wait(Math.max(0, counted(k) - takes(430)));
     };
     this.items = Array.from({ length: n }, (_, i) => {
       const el = make('button.thing', { 'aria-label': this.t.word, 'data-i': i }, this.t.thing(group, i, this.kinds));
@@ -302,9 +302,14 @@ export class Sum {
     // "Can you find number nine?" It is on a friend as well as on a card, and whoever taps it there has found it.
     if (this.asking && this.finding && el.classList.contains('told')) {
       const n = +el.querySelector('.tag').textContent;
+      if (n === this.finding) { this.touched = Date.now(); this.found(el); return; }
+      if (this.busy || this.counting) return;            // something is being explained: no numbers in between
       this.touched = Date.now();
-      if (n === this.finding) { this.found(el); return; }
-      bounce(el.firstElementChild); play('count', n, this.theme); say(`n${n}`);
+      bounce(el.firstElementChild); play('count', n, this.theme);
+      // who looks for it on one friend after the other gets help as well, not only who waits
+      this.astray += 1;
+      const lost = this.astray % 3 === 0;
+      this.scene.run(async () => { if (!(await this.scene.say(`n${n}`)) || !lost || this.busy || !this.finding) return; this.again(); this.point(this.right); });
       return;
     }
     if (!this.asking || this.busy || this.counting) { if (!this.busy && !this.counting && this.again) { bounce(el.firstElementChild); play('tap'); } return; }
@@ -343,6 +348,7 @@ export class Sum {
     let over = false;
     let turn = null;                       // what is being explained; the right card ends it at any time
     this.finding = 0;                      // the number that was asked for by its name
+    this.astray = 0;                       // and so many others were tapped
     let solved;
     const right = new Promise((ok) => { solved = ok; });
     const cards = choices.map((n, i) => {
@@ -353,6 +359,7 @@ export class Sum {
       popIn(el, 120 + i * 130);
       return el;
     });
+    this.right = cards.find((c) => +c.dataset.n === total);
     this.cards.classList.toggle('dotted', this.help.dots);
     this.cards.append(...cards);
     const find = () => { this.finding = total; this.again = () => say(`find${total}`); this.again(); };
@@ -385,18 +392,18 @@ export class Sum {
       await scene.say('together');
       await this.countAll(on);
       if (!on()) return;
-      if (misses > 1) cards.find((c) => +c.dataset.n === total).classList.add('glow');
+      if (misses > 1) this.right.classList.add('glow');
       this.busy = false;
       find();
       this.touched = Date.now() + 1500;
     });
     /** Found on a friend: the number flies over to its card, and that is the answer. */
     this.found = (seat) => scene.run(async () => {
-      if (over || this.busy) return;
+      if (over || (this.busy && !this.open)) return;
       turn = {};
       this.busy = true; this.open = false;
       this.point(null);
-      const card = cards.find((c) => +c.dataset.n === total);
+      const card = this.right;
       const r = seat.querySelector('.tag').getBoundingClientRect();
       const f = this.field.getBoundingClientRect();
       const n = make('b.found', { style: `left:${r.left - f.left}px;top:${r.top - f.top}px;width:${r.width}px;height:${r.height}px;font-size:${r.height * 0.66}px` }, String(total));
@@ -405,6 +412,7 @@ export class Sum {
       play('count', total, this.theme); say(`n${total}`);
       await scene.wait(fly(n, card, { high: 0.25, ms: 620 }));
       n.remove();
+      await scene.wait(Math.max(0, counted(total) - takes(620)));          // its name to the end, and then the sum
       tapped(card, total);
     });
     this.asking = true;
@@ -430,7 +438,7 @@ export class Sum {
           find();
         } else this.again();
         // asked for by its name, and still nothing: a hand shows where it is
-        if (this.finding && help > 2) this.point(cards.find((c) => +c.dataset.n === total));
+        if (this.finding && help > 2) this.point(this.right);
         for (const c of cards) if (!c.classList.contains('no')) wobble(c);
         this.touched = Date.now() + 1500;
       }
@@ -452,10 +460,12 @@ export class Sum {
     this.again();
     await this.gather(0, a);
     await scene.wait(520);
+    await scene.silent();          // (where one tap moves them all, the sentence may not be over yet)
     this.again = () => say(t.more(b));
     this.again();
     await this.gather(1, b);
     await scene.wait(620);
+    await scene.silent();
     return this.ask();
   }
 
@@ -476,6 +486,7 @@ export class Sum {
     this.again();
     await this.leave(b, then);
     await scene.wait(450);
+    await scene.silent();
     // at first those that are left get their numbers, so that the last one tells how many
     if (this.help.numbers) {
       for (const [i, s] of this.seats.entries()) { s.querySelector('.tag').textContent = i + 1; s.classList.add('told'); bounce(s.firstElementChild, 300); play('count', i + 1, theme); await scene.wait(300); }
@@ -496,6 +507,7 @@ export class Sum {
     const all = new Promise((ok) => { done = ok; });
     const go = async (seat, quick) => {
       const n = k += 1;
+      if (this.sign) this.sign.textContent = '';          // it would not be right any more, and must not tell the answer
       // its number is seen and heard in the same moment, and then it goes
       if (!quick) { seat.querySelector('.tag').textContent = n; seat.classList.add('told'); play('count', n, this.theme); say(`n${n}`); bounce(seat.firstElementChild, 260); await scene.wait(280); }
       this.seats = this.seats.filter((x) => x !== seat);

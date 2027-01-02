@@ -1,6 +1,6 @@
 // Puddle Pets: everything around the sums. Choosing a pet, its home, the bath, the shop, paying with coins, and bedtime.
 
-import { Scene, animate, bounce, burst, confetti, fly, make, nobody, onTap, popIn, still, wobble } from './stage.js';
+import { Scene, animate, bounce, burst, confetti, fly, make, nobody, onTap, popIn, still, takes, wobble } from './stage.js';
 import { counted, play, say, soon } from './audio.js';
 import { animal, TOP } from './animals.js';
 import { bank, basket, butterfly, coin, heart, ICON, picture, piggy, soap, splash, standing } from './props.js';
@@ -40,6 +40,8 @@ class Screen {
 
   place() {
     const r = this.field.getBoundingClientRect();
+    // a hundredth of the height there really is: in a browser's tab the bars take some of it away, and "vh" doesn't know
+    this.el.style.setProperty('--high1', `${(r.height / 100).toFixed(3)}px`);
     this.el.classList.toggle('upright', r.height > r.width * 0.92);
     this.el.classList.toggle('flat', r.height < 430);
     this.point(null);
@@ -123,6 +125,7 @@ export class Who extends Screen {
       const b = make('button.pick', { 'aria-label': kind }, `<div class="sit">${animal(kind)}</div><div class="front">${basket()}</div>`);
       popIn(b, 150 + i * 90);
       onTap(b, () => {
+        if (this.sure) return;
         this.quiet();
         for (const x of grid.children) { x.classList.toggle('on', x === b); x.querySelector('.animal').classList.toggle('glad', x === b); }
         chosen = kind;
@@ -279,6 +282,7 @@ export class Home extends Screen {
       if (this.missed) { app.home(false); return; }            // news came meanwhile
       if (this.pet.muddy) { this.bath(); return; }
       if (hello && !got) await scene.say(hello === 'morning' ? 'morning' : some('hello1', 'hello2'));
+      await scene.silent();          // the child may have asked for something else meanwhile
       this.wish();
     });
   }
@@ -295,7 +299,7 @@ export class Home extends Screen {
     onTap(b, () => {
       if (this.leaving) return;
       bounce(b); play('pop');
-      if (canBuy(s, id)) { this.leaving = true; scene.run(async () => { await scene.wait(200); app.pay(id, 'home'); }); } else { this.quiet(); scene.run(async () => { await scene.say(`need${priceOf(id) - s.coins}`); this.tell('letsplay', { show: () => this.go }); }); }
+      if (canBuy(s, id)) { this.leaving = true; scene.run(async () => { await scene.wait(200); app.pay(id, 'home'); }); } else { this.quiet(); const turn = this.turn = {}; scene.run(async () => { await scene.say(`need${priceOf(id) - s.coins}`); await scene.silent(); if (this.turn === turn) this.tell('letsplay', { show: () => this.go }); }); }
     });
     this.buddy.append(b);
     popIn(b);
@@ -442,12 +446,12 @@ export class Shop extends Screen {
     this.customer = make('button.customer', { 'aria-label': 'Your pet' });
     onTap(this.customer, () => { play('stroke', petOf(this.s).kind); bounce(this.customer.firstElementChild); });
     const purse = make('button.bankbox', { 'aria-label': `${this.s.coins} coins` }, `${bank()}<b>${this.s.coins}</b>`);
-    onTap(purse, () => { bounce(purse.firstElementChild); play('clink'); say(this.s.coins ? `n${this.s.coins}` : 'letsplay'); });
+    onTap(purse, () => { this.turn = null; bounce(purse.firstElementChild); play('clink'); say(this.s.coins ? `n${this.s.coins}` : 'letsplay'); });
     this.tabs = make('div.tabs');
     for (const x of SHELVES) {
       if (x === 'pets' && PETS.every((k) => owns(this.s, k))) continue;
       const b = make('button.tab', { 'aria-label': x, 'data-shelf': x }, x === 'pets' ? animal(PETS.find((k) => !owns(this.s, k)), { crop: 'head' }) : picture(SIGN[x]));
-      onTap(b, () => { if (this.leaving) return; play('pop'); this.quiet(); this.show(x); say(`cat.${x}`); });
+      onTap(b, () => { if (this.leaving) return; play('pop'); this.quiet(); this.turn = null; this.show(x); say(`cat.${x}`); });
       this.tabs.append(b);
     }
     this.shelf = make('div.shelf');
@@ -477,6 +481,7 @@ export class Shop extends Screen {
       onTap(b, () => {
         if (this.leaving) return;
         this.quiet();
+        this.turn = null;              // what was going to be said about another thing is not needed any more
         bounce(b.querySelector('.pic'));
         if (mine) {
           if (PART[id]) { const on = dress(s, id); app.save(); this.dressUp(); [...this.shelf.children].forEach((x) => x.dispatchEvent(new Event('worn'))); play(on ? 'twinkle' : 'whoosh'); bounce(this.customer.firstElementChild); } else play('tap');
@@ -544,8 +549,9 @@ export class Pay extends Screen {
       onTap(c, () => {
         if (c.used || k >= price) { if (!c.used) wobble(c); return; }
         c.used = true;
-        this.quiet();
+        this.touched = Date.now(); this.point(null);          // who stops halfway is reminded as well
         k += 1;
+        if (k === price) this.quiet();
         const mine = k;
         c.classList.add('going');
         busy = busy.then(async () => {
@@ -553,12 +559,12 @@ export class Pay extends Screen {
           const slot = slots.children[mine - 1];
           play('coin', mine);
           bounce(pig.firstElementChild, 300);
-          const landed = fly(c.firstElementChild, slot, { high: 0.2, ms: 380, turn: 360 }).then(() => { if (!scene.on) return; c.style.visibility = 'hidden'; slot.innerHTML = coin(); slot.classList.add('got'); play('clink', mine); say(`n${mine}`); bounce(slot); });          // (said when it is in)
+          const landed = fly(c.firstElementChild, slot, { high: 0.2, ms: 380, turn: 360 }).then(() => { if (!scene.on) return; c.style.visibility = 'hidden'; slot.innerHTML = coin(); slot.classList.add('got'); play('clink', mine); say(`n${mine}`); this.touched = Date.now(); bounce(slot); });          // (said when it is in)
           await scene.wait(landed);
-          await scene.wait(Math.max(0, counted(mine) - 380));
+          await scene.wait(Math.max(0, counted(mine) - takes(380)));
           if (mine < price) return;
           paid = true;
-          await scene.wait(380);               // it was said later than it was tapped, by as long as the coin flies
+          await scene.wait(takes(380));        // it was said later than it was tapped, by as long as the coin flies
           play('till');
           await scene.wait(520);
           play('hooray');
@@ -575,7 +581,7 @@ export class Pay extends Screen {
     }
     const drawer = make('i.drawer');
     const till = make('div.till', {}, [ware, make('div.case', {}, [slots, drawer])]);
-    const pig = make('div.pig', { style: `--rows:${Math.ceil(s.coins / 5)}` }, [make('div.face', {}, piggy()), purse]);
+    const pig = make('div.pig', { style: `--rows:${Math.ceil(s.coins / 5)};--places:${price > 5 ? 2 : 1}` }, [make('div.face', {}, piggy()), purse]);
     this.el.prepend(make('div.floor'));
     this.field.append(back, till, pig);
     this.place();
@@ -611,7 +617,7 @@ async function pour(screen, n, into, each) {
         const mine = k;
         const landed = fly(c.firstElementChild, into(), { high: 0.3, ms: 460, turn: 360 }).then(() => { if (!scene.on) return; c.style.visibility = 'hidden'; play('clink', mine); say(`n${mine}`); each(mine); if (mine === n) done(); });
         await scene.wait(landed);
-        await scene.wait(Math.max(0, counted(mine) - 460));
+        await scene.wait(Math.max(0, counted(mine) - takes(460)));
       }).catch(() => {});
     };
     c.go = go;

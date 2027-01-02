@@ -1,6 +1,6 @@
 // Puddle Pets: the stage. Making things, moving them, and scenes that can be left at any moment without leaving anything behind.
 
-import { say, lasts } from './audio.js';
+import { lasts, say, silent } from './audio.js';
 import { ell, path, splash, star } from './props.js';
 
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
@@ -61,6 +61,9 @@ export class Scene {
 
   say(id) { return this.wait(say(id)); }
 
+  /** Until nobody speaks any more. What the app says by itself waits for what a child has just asked for. */
+  silent() { return this.wait(silent()); }
+
   /** Starts a part of it that goes on by itself. */
   run(fn) { fn(this).catch((err) => { if (err !== GONE) throw err; }); }
 }
@@ -68,10 +71,12 @@ export const pause = lasts;
 
 // ---- moving ----
 const ease = { out: 'cubic-bezier(.2,.8,.3,1)', in: 'cubic-bezier(.5,0,.9,.5)', bounce: 'cubic-bezier(.3,1.7,.5,1)', line: 'linear' };
+/** So long a movement really takes: with less movement it is short. */
+export const takes = (ms) => (still() ? Math.min(ms, 160) : ms);
 /** -> a promise that is kept when it has arrived (or was taken away) */
 export function animate(el, frames, ms, more = {}) {
   if (!el || !el.animate) return Promise.resolve();
-  const a = el.animate(frames, { duration: (still() ? Math.min(ms, 160) : ms) / hurry(), easing: ease[more.ease] || more.ease || 'ease', fill: more.fill || 'none', delay: still() ? 0 : (more.delay || 0) / hurry(), iterations: still() ? 1 : more.times || 1 });
+  const a = el.animate(frames, { duration: takes(ms) / hurry(), easing: ease[more.ease] || more.ease || 'ease', fill: more.fill || 'none', delay: still() ? 0 : (more.delay || 0) / hurry(), iterations: still() ? 1 : more.times || 1 });
   return a.finished.then(() => {}, () => {});
 }
 /** Moves something from where it is to the place of another thing, in an arc, as if it jumped. */

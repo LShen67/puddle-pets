@@ -8,6 +8,7 @@ const PLACE = '/contents/recordings';
 const NAME = /^[a-z0-9]{6,40}\.wav$/;
 const EMPTY = 44;                        // bytes: a file as short as that holds no sound
 const GAP = 40e3;                        // how often to look for recordings of the others
+const FULL = 30 * 60e3;                  // and when there was no room for one
 
 const base64 = (bytes) => { let s = ''; for (let i = 0; i < bytes.length; i += 8192) s += String.fromCharCode(...bytes.subarray(i, i + 8192)); return btoa(s); };
 const bytesOf = (b64) => Uint8Array.from(atob(b64.replace(/\s/g, '')), (c) => c.charCodeAt(0));
@@ -35,7 +36,7 @@ export function unwav(b) {
 }
 
 /**
- * voices: { list() -> [{ id, name, pcm, rate }], name(id, name), save(name, pcm, rate), drop(name) }, storage,
+ * voices: { list() -> [{ id, name, pcm, rate }], name(id, name), save(name, pcm, rate), drop(name), has(name) }, storage,
  * shown(): something has changed
  */
 export function createShare({ voices, storage, shown = () => {} }) {
@@ -43,6 +44,7 @@ export function createShare({ voices, storage, shown = () => {} }) {
   const load = () => { try { const k = JSON.parse(storage.getItem(KEPT)); return { on: !!k.on, gone: Array.isArray(k.gone) ? k.gone : [], there: Array.isArray(k.there) ? k.there : [] }; } catch (err) { return { on: false, gone: [], there: [] }; } };
   const keep = (x) => { try { storage.setItem(KEPT, JSON.stringify({ ...load(), ...x })); } catch (err) { /* then it asks once more next time */ } };
   let looked = 0;
+  let full = 0;                          // when a recording of the others could not be kept here
   let asked = 1; let done = 0;           // is there something to send? (It may come while the last ones are still on their way)
   let wrong = false;                     // did the last time fail?
 
@@ -58,8 +60,9 @@ export function createShare({ voices, storage, shown = () => {} }) {
       // deleted here: an empty file takes its place
       for (const name of load().gone) {
         const f = there.get(name);
-        if (has(f)) { await call(`${PLACE}/${name}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ message: 'A recording was deleted', content: btoa('gone'), sha: f.sha }) }); there.set(name, { ...f, size: 4 }); }
-        if (f) keep({ gone: load().gone.filter((x) => x !== name) });
+        // (Only when the list itself says so it is settled: an old list and an old file could bring it back.)
+        if (has(f)) { await call(`${PLACE}/${name}`, { gone: true, method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ message: 'A recording was deleted', content: btoa('gone'), sha: f.sha }) }); there.set(name, { ...f, size: 4 }); }
+        else if (f) keep({ gone: load().gone.filter((x) => x !== name) });
       }
       const gone = new Set(load().gone);
       let mine = await voices.list();
@@ -69,14 +72,16 @@ export function createShare({ voices, storage, shown = () => {} }) {
       mine = mine.filter((v) => !(v.name && there.has(v.name) && !has(there.get(v.name))));
       // from the others
       for (const [name, f] of there) {
-        if (!has(f) || gone.has(name) || mine.some((v) => v.name === name)) continue;
+        if (!has(f) || gone.has(name) || mine.some((v) => v.name === name) || (full && Date.now() - full < FULL)) continue;
         const file = await call(`${PLACE}/${name}?t=${Date.now()}`, { none: true });
         const sound = file && typeof file.content === 'string' ? unwav(bytesOf(file.content)) : null;
-        if (sound && !load().gone.includes(name)) { await voices.save(name, sound.pcm, sound.rate); news = true; }
+        if (!sound || load().gone.includes(name)) continue;
+        // no room on this device: that is no reason to keep its own ones from the others
+        try { await voices.save(name, sound.pcm, sound.rate); news = true; full = 0; } catch (err) { full = Date.now(); }
       }
       // to the others
       for (const v of mine) {
-        if (!load().on || !v.name || there.has(v.name) || load().gone.includes(v.name)) continue;
+        if (!load().on || !v.name || there.has(v.name) || load().gone.includes(v.name) || !(await voices.has(v.name))) continue;
         const said = await call(`${PLACE}/${v.name}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ message: 'A recording', content: base64(wav(v.pcm, v.rate)) }) });
         there.set(v.name, { name: v.name, size: EMPTY + v.pcm.length * 2, sha: said && said.content && said.content.sha });
       }
@@ -97,6 +102,7 @@ export function createShare({ voices, storage, shown = () => {} }) {
     /** Is this one on the other devices as well (or can they have it)? */
     known: (name) => !!name && load().there.includes(name),
     failed: () => wrong,
-    leave() { try { storage.removeItem(KEPT); } catch (err) { /* nothing kept */ } looked = 0; asked += 1; wrong = false; },
+    /** The sync was switched off here. What is still to be deleted elsewhere stays noted, for the day it is switched on again. */
+    leave() { keep({ on: false, there: [] }); looked = 0; full = 0; asked += 1; wrong = false; },
   };
 }

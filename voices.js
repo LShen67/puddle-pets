@@ -61,7 +61,7 @@ export async function kept() {
 const bytes = (pcm) => pcm.buffer.slice(pcm.byteOffset, pcm.byteOffset + pcm.byteLength);
 export const add = (pcm, name = '') => ask('readwrite', (s) => s.add({ name, pcm: bytes(pcm) }));
 /** Gives it the name it has on all devices. */
-export async function call(id, name) { const v = (await kept()).find((x) => x.id === id); if (v) await ask('readwrite', (s) => s.put({ name, pcm: bytes(v.pcm) }, id)); }
+export const call = (id, name) => change(id, (s, v) => { if (v) s.put({ name, pcm: v.pcm || v }, id); });
 /** One that comes from another device, which may have worked at another rate. */
 export async function take(name, pcm, rate) {
   if ((await kept()).some((v) => v.name === name)) return null;
@@ -70,8 +70,19 @@ export async function take(name, pcm, rate) {
   return add(out, name);
 }
 export async function drop(name) { for (const v of await kept()) if (v.name === name) await remove(v.id); }
-export const remove = (id) => ask('readwrite', (s) => s.delete(id));
-export const removeAll = () => ask('readwrite', (s) => s.clear());
+/** Looks at one and changes it in one go, so that nothing comes between. -> the name it had */
+async function change(id, what) {
+  const t = (await open()).transaction('voices', 'readwrite');
+  const s = t.objectStore('voices');
+  let name = '';
+  const q = s.get(id);
+  q.onsuccess = () => { name = (q.result && q.result.name) || ''; what(s, q.result); };
+  return new Promise((ok, no) => { t.oncomplete = () => ok(name); t.onerror = () => no(t.error); t.onabort = () => no(t.error); });
+}
+/** -> the name it had on all devices, or '' */
+export const remove = (id) => change(id, (s) => s.delete(id));
+/** -> the names they had */
+export async function removeAll() { const names = []; for (const { id } of await kept()) names.push(await remove(id)); return names.filter(Boolean); }
 
 // ---- recording ----
 /**

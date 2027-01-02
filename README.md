@@ -106,6 +106,8 @@ The sentences are recordings made with [Kokoro-82M](https://huggingface.co/hexgr
 
 Plain JavaScript modules, no build step.
 
+A new version comes by itself: the app asks for it when it is opened, and every quarter of an hour. It begins anew with it at the cover, when it comes back after a while, or when it lies about at home; never in the middle of a round.
+
 | File | What it does |
 |---|---|
 | `sums.js` | Which sum comes next, and when it gets harder or easier |
@@ -122,7 +124,7 @@ Plain JavaScript modules, no build step.
 | `band.js`, `sounds.js`, `music.js` | The instruments, what sounds when, and the music |
 | `stage.js` | Tapping, moving, the splash between two screens, and scenes that can be left at any moment |
 | `app.js` | What comes after what |
-| `sw.js`, `tools/stamp.mjs` | A copy for use without the internet. After changing any file run `node tools/stamp.mjs` |
+| `sw.js`, `tools/stamp.mjs` | A copy for use without the internet. Every file is checked by its fingerprint, so a device never keeps a mixture of two versions. After changing any file run `node tools/stamp.mjs` |
 
 `node --test` runs the tests of the rules. `node tests/browser.cjs` plays the whole game in a real browser (needs Playwright), in thirteen screen sizes, and lets a pretend toddler tap about with several fingers.
 

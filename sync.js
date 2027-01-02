@@ -13,6 +13,7 @@ const SOON = 2000;                       // after a change here: wait for the ne
 const GAP = 8000;                        // and never send more often than this
 const LOOK = 45e3;                       // how often an open app looks for news
 const AGAIN = 60e3;
+const PRIVATE = 60e3;                    // so long it is believed that the repository is still private
 const PATIENCE = 20e3;                   // for one answer from GitHub
 const OLDER = 5 * 60e3;                  // so long GitHub may still show an older copy
 
@@ -25,10 +26,15 @@ export const keyPage = (store) => `https://github.com/settings/personal-access-t
 /** From what was pasted: the key, or a link with the key in it. -> '' when it is neither */
 export function keyIn(text) { let t = String(text || '').trim().replace(/^.*#sync=/, ''); try { t = decodeURIComponent(t); } catch (err) { /* as it is */ } return /^(github_pat_|gh[a-z]_)\w{20,}$/.test(t) ? t : ''; }
 
-/** Written by an older version, which knows nothing of taking away, and left it out: then that is as it was when they last agreed. */
-function filled(state, base) {
-  if (state.less || !base || !base.less) return state;
-  return { ...state, less: base.less, set: { ...state.set, less: base.set.less }, seen: { ...Object.fromEntries(Object.entries(base.seen).filter(([key]) => key.includes('-'))), ...state.seen } };
+// An older version knows nothing of taking away, and leaves it out when it writes. But it passes on what the devices have noted
+// under "by". So a copy travels there as well, under a name that no device has.
+const MINUS = '-';
+const minusOf = (s) => ({ born: s.born, less: s.less, set: { less: s.set.less }, seen: Object.fromEntries(Object.entries(s.seen).filter(([key]) => key.includes('-'))) });
+/** What an older version left out is as it was: in that copy, or else when we last agreed. Unless somebody has started all over since. */
+function filled(state, by, base) {
+  const was = (by && by[MINUS]) || (base && base.less ? minusOf(base) : null);
+  if (state.less || !was || !was.less || !was.seen || (state.born || 0) !== (was.born || 0)) return state;
+  return { ...state, less: was.less, set: { ...state.set, less: was.set && was.set.less }, seen: { ...was.seen, ...state.seen } };
 }
 
 class Trouble extends Error { constructor(text, kind) { super(text); this.kind = kind; } }
@@ -70,9 +76,12 @@ export function createSync(host) {
     throw new Trouble('GitHub is not answering properly. It will try again later.', 'later');
   }
   /** Is the store there, and private? */
+  let checked = 0;
   async function checkStore(key) {
+    checked = 0;
     const repo = await call(key, '');
     if (repo.private !== true) throw new Trouble(`${store.repo} is not private, so nothing is sent there. Make it private on GitHub first.`, 'key');
+    checked = Date.now();
   }
   /** The shared copy: { sha, n, by, state }, or null when there is none yet. */
   async function look(st) {
@@ -82,7 +91,7 @@ export function createSync(host) {
     try { box = JSON.parse(plain(f.content)); } catch (err) { box = null; }
     if (!box || box.app !== 'puddle-pets' || !box.state || !Array.isArray(box.state.pets)) throw new Trouble('The shared copy could not be read. Nothing on this device was changed. If it stays like this, delete pets.json on GitHub: this device then writes it anew.', 'broken');
     if (box.v > 1) throw new Trouble('Another device has a newer version. Close this app and open it again.', 'later');
-    return { sha: f.sha, n: box.n || 1, by: box.by || {}, state: read(JSON.stringify(filled(box.state, st.base))) };
+    return { sha: f.sha, n: box.n || 1, by: box.by || {}, state: read(JSON.stringify(filled(box.state, box.by, st.base))) };
   }
 
   async function round(force) {
@@ -113,7 +122,8 @@ export function createSync(host) {
       const was = st.tried[st.tried.length - 1];
       if (!was || textOf(was.mine) !== textOf(part)) { st.seq = (st.seq || 0) + 1; st.tried = [...st.tried, { seq: st.seq, mine: part }].slice(-6); }        // (the same once more keeps its number)
       keep(st);
-      const body = JSON.stringify({ app: 'puddle-pets', v: 1, n, by: { ...(there ? there.by : {}), [st.dev]: st.seq }, state: shared }, null, 1);
+      const body = JSON.stringify({ app: 'puddle-pets', v: 1, n, by: { ...(there ? there.by : {}), [st.dev]: st.seq, [MINUS]: minusOf(shared) }, state: shared }, null, 1);
+      if (Math.abs(Date.now() - checked) > PRIVATE) await checkStore(st.key);          // somebody may have made it public meanwhile
       // Even a refusal does not say that it has not arrived: when a line breaks, browsers send it again by themselves, and the second one is refused.
       await call(st.key, `/contents/${FILE}`, { method: 'PUT', keepalive: host.hidden(), headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ message: 'Sync', content: base64(body), ...(there ? { sha: there.sha } : {}) }) });
       if (stopped()) return;
@@ -137,7 +147,7 @@ export function createSync(host) {
     if (tapes) { more = more || force; return; }
     const st = load();
     let sure = false;                    // is the repository still private? Or else no voice goes there
-    const ask = async (path, o = {}) => { if (!isOn() || load().key !== st.key) throw new Trouble('', 'later'); if (o.method && !sure) { await checkStore(st.key); sure = true; } return call(st.key, path, o); };
+    const ask = async (path, { gone = false, ...o } = {}) => { if (!isOn() || load().key !== st.key) throw new Trouble('', 'later'); if (o.method && !gone && !sure) { await checkStore(st.key); sure = true; } return call(st.key, path, o); };
     tapes = alone(() => host.share.round(ask, force), `${KEPT}-recordings`).catch(() => {}).then(() => { tapes = null; if (more) { more = false; recordings(true); } });
   }
   /** Two windows on one device take turns. One that was put to sleep in the middle may never come to an end: then this one says so. */

@@ -158,8 +158,9 @@ export function hush() {
 export function say(id) {
   hush();
   if (window.petsHeard) window.petsHeard.push(id);               // for the tests
-  return new Promise((done) => {
-    const me = { done };
+  let me;
+  const over = new Promise((done) => {
+    me = { done };
     const begin = (wait = 0) => { clearTimeout(me.timer); me.timer = setTimeout(() => { if (talking === me) { talking = null; speaking(false); } done(true); }, (wait + lasts(id) + 40) / (window.petsHurry || 1)); };
     begin(wanted.voice && !(index && bytes) ? PATIENCE : 0);          // it may have to wait for its recording
     talking = me;
@@ -181,7 +182,11 @@ export function say(id) {
       me.source = source; me.gain = gain;
     }).catch(() => {});
   });
+  me.over = over;
+  return over;
 }
+/** Until nobody speaks, whoever it was */
+export async function silent() { while (talking) await talking.over; }
 function ownVoice(id) {
   if (!('speechSynthesis' in window) || !words || !words[id] || document.hidden) return;
   const u = new SpeechSynthesisUtterance(words[id].t);

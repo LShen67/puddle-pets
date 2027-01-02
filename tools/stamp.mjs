@@ -1,4 +1,5 @@
-// Writes the list of the app's files and a version made from their contents into sw.js, so devices notice a change.
+// Writes the list of the app's files, the fingerprint of each, and a version made from all of them into sw.js, so devices
+// notice a change, and never keep a mixture of old and new.
 //   node tools/stamp.mjs     run after changing any file (a test fails when this was forgotten)
 import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
@@ -10,8 +11,9 @@ export const files = () => ['index.html', 'manifest.webmanifest', 'style.css', .
 
 export function stamped() {
   const hash = createHash('sha256');
-  for (const f of files()) hash.update(f).update(readFileSync(root + f));
-  const block = `// ---- written ----\nconst VERSION = '${hash.digest('hex').slice(0, 12)}';\nconst FILES = ${JSON.stringify(files(), null, 2).replace(/"/g, "'").replace(/'\n\]/, "',\n]")};\n// ---- end ----`;
+  const marks = {};
+  for (const f of files()) { const text = readFileSync(root + f); hash.update(f).update(text); marks[f] = createHash('sha256').update(text).digest('hex').slice(0, 16); }
+  const block = `// ---- written ----\nconst VERSION = '${hash.digest('hex').slice(0, 12)}';\nconst FILES = ${JSON.stringify(marks, null, 2).replace(/"/g, "'").replace(/'\n\}/, "',\n}")};\n// ---- end ----`;
   return readFileSync(root + 'sw.js', 'utf8').replace(/\/\/ ---- written ----[\s\S]*?\/\/ ---- end ----/, () => block);
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) writeFileSync(root + 'sw.js', stamped());

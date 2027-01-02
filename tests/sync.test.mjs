@@ -263,3 +263,26 @@ test('an older version on the other device leaves taking away out, and nothing i
   const open = () => JSON.parse(Buffer.from(g.file, 'base64').toString()); const box = open(); delete box.state.less; delete box.state.set.less; delete box.state.seen['5-2']; box.state.coins += 2; box.state.sums += 1; box.state.seen['2+1'].n += 1; box.n += 1; g.file = Buffer.from(JSON.stringify(box)).toString('base64'); g.sha += 1;
   assert.equal(await a.sync.now(true), ''); assert.equal(a.state.coins, 7); assert.equal(a.state.sums, 21); assert.deepEqual(a.state.less, { stage: 3, run: 1, slips: 0 }); assert.equal(a.state.set.less, 5); assert.deepEqual(a.state.seen['5-2'], { n: 4, ok: 3, due: false }); assert.equal(a.state.seen['2+1'].n, 3); end(a);
 });
+
+const box = (g) => JSON.parse(Buffer.from(g.file, 'base64').toString());
+const write = (g, b) => { b.n += 1; g.file = Buffer.from(JSON.stringify(b)).toString('base64'); g.sha += 1; };
+/** What an older version makes of the shared copy: it knows nothing of taking away, and passes on what it finds under "by" */
+const older = (g, change) => { const b = box(g); delete b.state.less; delete b.state.set.less; for (const k of Object.keys(b.state.seen)) if (k.includes('-')) delete b.state.seen[k]; change(b.state); write(g, b); };
+const taker = () => home({ stage: 4, sums: 20, less: { stage: 3, run: 1, slips: 0 }, seen: { '5-2': { n: 4, ok: 3, due: false }, '4-1': { n: 1, ok: 1, due: false }, '2+1': { n: 2, ok: 2, due: false } } });
+
+test('a device that is brought up to date last does not wipe what was learnt about taking away', async () => {
+  for (const between of [false, true]) {
+    const g = hub(); const a = device(g, taker()); a.state.set.less = 5; await a.sync.connect(KEY); const b = device(g, home({ stage: 4, sums: 20 }));
+    older(g, (s) => { s.sums += 1; }); if (between) await a.sync.now(true);
+    assert.equal(await b.sync.connect(KEY), ''); b.state.sums += 1; await b.sync.now(true); await a.sync.now(true); await b.sync.now(true);
+    for (const d of [a, b]) { assert.equal(d.state.less.stage, 3); assert.equal(d.state.set.less, 5); assert.equal(d.state.seen['5-2'].n, 4); assert.equal(d.state.seen['4-1'].ok, 1); } end(a, b);
+  }
+});
+test('started all over on a device with an older version: taking away begins anew as well', async () => {
+  const g = hub(); const a = device(g, taker()); await a.sync.connect(KEY); const s = fresh(); older(g, (x) => { for (const k of Object.keys(x)) delete x[k]; Object.assign(x, copy(s), { born: a.state.born + 5, seen: {} }); delete x.less; delete x.set.less; });
+  await a.sync.now(true); assert.equal(a.state.sums, 0); assert.equal(a.state.less.stage, 0); assert.deepEqual(a.state.seen, {}); end(a);
+});
+test('a repository that has become public gets nothing any more', async () => {
+  const g = hub(); const a = device(g, home()); await a.sync.connect(KEY); const puts = g.puts; g.private = false; const real = Date.now; Date.now = () => real() + 120e3;
+  try { a.state.coins += 1; assert.match(await a.sync.now(true), /not private/); assert.equal(g.puts, puts); assert.equal(a.sync.status().status, 'trouble'); } finally { Date.now = real; } end(a);
+});

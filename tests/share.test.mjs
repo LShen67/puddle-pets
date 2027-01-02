@@ -32,7 +32,7 @@ function hub() {
       const list = [...files].filter(([k]) => k.startsWith('recordings/')).map(([k, f]) => ({ type: 'file', name: k.slice(11), size: size(f.content), sha: f.sha }));
       return list.length ? answer(200, list) : answer(404, {});
     }
-    const f = g.files.get(path);
+    const f = (g.oldFile ? g.before : g.files).get(path);
     return f ? answer(200, { sha: f.sha, content: f.content }) : answer(404, {});
   };
   return g;
@@ -40,7 +40,7 @@ function hub() {
 function device(g, state = fresh()) {
   const box = new Map(); const storage = { getItem: (k) => box.get(k) ?? null, setItem: (k, v) => box.set(k, v), removeItem: (k) => box.delete(k) };
   const d = { state, tapes: [], n: 0, news: 0 };
-  d.share = createShare({ storage, shown: (x) => { d.news += x ? 1 : 0; }, voices: { list: async () => d.tapes.map((t) => ({ ...t })), name: async (id, name) => { d.tapes.find((t) => t.id === id).name = name; }, save: async (name, pcm, rate) => { d.n += 1; d.tapes.push({ id: d.n, name, pcm, rate }); }, drop: async (name) => { d.tapes = d.tapes.filter((t) => t.name !== name); } } });
+  d.share = createShare({ storage, shown: (x) => { d.news += x ? 1 : 0; }, voices: { list: async () => d.tapes.map((t) => ({ ...t })), name: async (id, name) => { d.tapes.find((t) => t.id === id).name = name; }, save: async (name, pcm, rate) => { if (d.noRoom) throw new Error('no room'); d.n += 1; d.tapes.push({ id: d.n, name, pcm, rate }); }, drop: async (name) => { d.tapes = d.tapes.filter((t) => t.name !== name); }, has: async (name) => d.tapes.some((t) => t.name === name) } });
   d.sync = createSync({ store: storeOf('someone.github.io'), storage, share: d.share, fetch: g.fetch, hidden: () => false, before() {}, state: () => d.state, free: () => true, apply: (x) => { d.state = copy(x); return true; }, shown() {}, pause: 1 });
   d.record = (k) => { d.n += 1; d.tapes.push({ id: d.n, name: '', pcm: sound(k), rate: 24000 }); d.share.made(); };
   d.remove = (i) => { const [t] = d.tapes.splice(i, 1); d.share.deleted([t.name]); };
@@ -88,6 +88,18 @@ test('the pets never wait for the voices, and what is recorded meanwhile goes as
 test('a list that is not up to date deletes nothing', async () => {
   const g = hub(); const a = device(g, home()); await a.sync.connect(KEY); await a.sync.recordings(); a.share.share(true); a.record(1); await now(a); g.stale = 3;
   for (let i = 0; i < 5; i += 1) await now(a, true); assert.equal(a.tapes.length, 1); assert.equal([...g.files.keys()].filter((k) => k.startsWith('recordings/')).length, 1); end(a);
+});
+
+test('an old list and an old file bring nothing back', async () => {
+  const g = hub(); const a = device(g, home()); await a.sync.connect(KEY); await a.sync.recordings(); a.share.share(true); a.record(1); await now(a); a.remove(0); await now(a, true); g.stale = 1; g.oldFile = true; await now(a, true); g.oldFile = false; assert.equal(a.tapes.length, 0); await now(a, true); await now(a, true); assert.equal(a.tapes.length, 0); end(a);
+});
+test('switched off and on again: what was to be deleted everywhere still is, and the rest comes back', async () => {
+  const g = hub(); const a = device(g, home()); const b = device(g); for (const d of [a, b]) { await d.sync.connect(KEY); await d.sync.recordings(); } a.share.share(true); a.record(1); a.record(2); await now(a); await now(b, true); assert.equal(b.tapes.length, 2);
+  g.offline = true; b.remove(0); await now(b, true); b.sync.leave(); assert.equal(b.share.on(), false); g.offline = false; b.tapes = []; await b.sync.connect(KEY); await b.sync.recordings(); await now(b, true); await now(a, true); assert.equal(a.tapes.length, 1); assert.equal(names(a), names(b)); end(a, b);
+});
+test('no room on this device: its own ones are sent all the same', async () => {
+  const g = hub(); const a = device(g, home()); const b = device(g); for (const d of [a, b]) { await d.sync.connect(KEY); await d.sync.recordings(); d.share.share(true); } a.record(1); await now(a); b.noRoom = true; b.record(2);
+  for (let i = 0; i < 6; i += 1) await now(b, true); await now(a, true); assert.equal(a.tapes.length, 2); assert.equal(b.tapes.length, 1); end(a, b);
 });
 
 test('no voice goes to a repository that has become public, and the pets go on', async () => {
