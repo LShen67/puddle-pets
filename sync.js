@@ -25,6 +25,12 @@ export const keyPage = (store) => `https://github.com/settings/personal-access-t
 /** From what was pasted: the key, or a link with the key in it. -> '' when it is neither */
 export function keyIn(text) { let t = String(text || '').trim().replace(/^.*#sync=/, ''); try { t = decodeURIComponent(t); } catch (err) { /* as it is */ } return /^(github_pat_|gh[a-z]_)\w{20,}$/.test(t) ? t : ''; }
 
+/** Written by an older version, which knows nothing of taking away, and left it out: then that is as it was when they last agreed. */
+function filled(state, base) {
+  if (state.less || !base || !base.less) return state;
+  return { ...state, less: base.less, set: { ...state.set, less: base.set.less }, seen: { ...Object.fromEntries(Object.entries(base.seen).filter(([key]) => key.includes('-'))), ...state.seen } };
+}
+
 class Trouble extends Error { constructor(text, kind) { super(text); this.kind = kind; } }
 const base64 = (text) => { let s = ''; for (const b of new TextEncoder().encode(text)) s += String.fromCharCode(b); return btoa(s); };
 const plain = (b64) => new TextDecoder().decode(Uint8Array.from(atob(b64.replace(/\s/g, '')), (c) => c.charCodeAt(0)));
@@ -76,7 +82,7 @@ export function createSync(host) {
     try { box = JSON.parse(plain(f.content)); } catch (err) { box = null; }
     if (!box || box.app !== 'puddle-pets' || !box.state || !Array.isArray(box.state.pets)) throw new Trouble('The shared copy could not be read. Nothing on this device was changed. If it stays like this, delete pets.json on GitHub: this device then writes it anew.', 'broken');
     if (box.v > 1) throw new Trouble('Another device has a newer version. Close this app and open it again.', 'later');
-    return { sha: f.sha, n: box.n || 1, by: box.by || {}, state: read(JSON.stringify(box.state)) };
+    return { sha: f.sha, n: box.n || 1, by: box.by || {}, state: read(JSON.stringify(filled(box.state, st.base))) };
   }
 
   async function round(force) {

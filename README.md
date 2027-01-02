@@ -30,6 +30,21 @@ Five sums are a round. The four places (puddle, apple tree, bus, rocket) all hol
 
 Two to four right answers in a row, each at the first try, lead to the next stage; small sums from earlier stages don't count, so it can take ten and more. Two slips in a row lead back. A sum that went wrong comes back soon. When nobody answers, the friends are counted aloud and the number is named: that is neither a right answer nor a slip. Grown-ups can also choose "up to 5 only" or "up to 10 at once".
 
+### Taking away
+
+When adding to five goes well, two of the five sums in a round are to take away: friends leave the puddle or the bus, the pet eats apples, stars fly off. All are there at first. Those that are tapped leave, counted aloud, and then the question is how many are left. It is told as "first, then, now", as in [lessons for Reception](https://thenational.academy/teachers/programmes/maths-foundation-early-years-foundation-stage-l/units/addition-and-subtraction-within-10-d631/lessons/understanding-the-concept-of-subtraction-as-take-away-part-1-cmu32r). It has steps of its own, which go up and down like those for adding:
+
+| Step | At first | Leave | Help |
+|---|---|---|---|
+| 1 | 2 or 3 | 1 | Those that are left get their numbers. The cards have dots |
+| 2 | up to 5 | 1 or 2 | the same |
+| 3 | up to 5 | up to 4 | No numbers. Tapping counts |
+| 4 | up to 7 | up to 4 | the same |
+| 5 | up to 10 | up to 5 | the same |
+| 6 | up to 10 | up to 9 | One tap, and all leave. The cards have no dots |
+
+At least one is always left. Grown-ups can choose two of five, all, or none.
+
 ### Why like this
 
 - The government's guidance for [three and four year-olds](https://www.gov.uk/government/publications/development-matters--2/development-matters) is about amounts up to 5: one number for each thing, the last number tells how many there are, and linking numerals to amounts. Knowing what 10 is made of, and some number bonds to 10, come in Reception. So the sums start small, and ten comes when it is time.
@@ -49,8 +64,8 @@ Two to four right answers in a row, each at the first try, lead to the next stag
 
 Hold the small lock for two seconds. The page has four parts:
 
-- **Progress**: a chart of all 45 sums to ten (known well, getting there, still hard), the last seven days, the child's name for the sign on the house, some tips, and "Start all over".
-- **Sums**: how far they may go, and nap time.
+- **Progress**: a chart of all 45 sums to ten, and one of the 45 to take away (known well, getting there, still hard), the last seven days, the child's name for the sign on the house, some tips, and "Start all over".
+- **Sums**: how far they may go, how many are to take away, and nap time.
 - **Voice**: voice, sounds and music on or off, a button to test the sound, and recordings of your own voice (see below).
 - **Sync**: the same pet on two devices (see below). When it needs you, there is a red dot on the lock, and the page opens here.
 

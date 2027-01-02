@@ -1,12 +1,13 @@
 // Puddle Pets: one sum. A group of friends, then some more, and the question how many there are now. The child does the
-// adding with a finger: each friend that is tapped goes in, and is counted aloud.
+// adding with a finger: each friend that is tapped goes in, and is counted aloud. Taking away is told the other way round:
+// all are there, some want to leave, and each one that is tapped goes. How many are left?
 
 import { Scene, animate, bounce, burst, confetti, fly, make, mudOnScreen, nobody, onTap, popIn, still, wobble } from './stage.js';
 import { cheerLasts, counted, family, lasts, play, say, soon } from './audio.js';
 import { animal, ANIMALS } from './animals.js';
 import { apple, coin, ICON, star } from './props.js';
 import { canopy, flame, GOAL, PLACE, trunk } from './scenes.js';
-import { STAGES } from './sums.js';
+import { LESS, STAGES } from './sums.js';
 
 const BOOTS = [['#FFC933', '#E29A10'], ['#F2604B', '#C9402F'], ['#3E9BD6', '#2877AE'], ['#62BD68', '#3E9650']];
 const some = (list, rnd = Math.random) => list[Math.floor(rnd() * list.length)];
@@ -75,13 +76,13 @@ export function plan(theme, W, H) {
 
 export class Sum {
   /**
-   * sum: { a, b, total, choices }, stage: one of STAGES.
+   * sum: { a, b, total, choices, less: is it to take away? }, stage: one of STAGES, or of LESS.
    * pal: the pet that comes along, as a picture of its head. done: how many of the five coins there are already.
    */
   constructor(host, { theme, sum, stage, pal, kind, done, first, home }) {
     Object.assign(this, { theme, sum, pal, kind, done, first });
     this.t = THEMES[theme];
-    this.help = STAGES[stage];
+    this.help = (sum.less ? LESS : STAGES)[stage];
     this.el = make(`div.scene.sum.${theme}.sky-${SKY[theme]}`);
     this.scene = new Scene(this.el);
     this.el.innerHTML = PLACE[theme]();
@@ -141,6 +142,7 @@ export class Sum {
     }
     this.arrange();
     this.aside();
+    if (this.eater) this.sit();
   }
 
   /** Where the pet stands when it eats the apples: on a wide screen more to the right, so that the card has its place. */
@@ -199,7 +201,7 @@ export class Sum {
   seat(group, i) {
     const k = this.seats.length;
     let [x, y] = GOAL[this.theme].slots[k];
-    if (this.theme === 'puddle' && this.sum.total <= 5) y = 0.62;         // one row: in the middle of the puddle, not at its edge
+    if (this.theme === 'puddle' && (this.sum.less ? this.sum.a : this.sum.total) <= 5) y = 0.62;         // one row: in the middle of the puddle, not at its edge
     const el = make('button.seat.hide', { 'aria-label': `${this.t.word} ${k + 1}`, style: `left:${x * 100}%;top:${y * 100}%;z-index:${k < 5 ? 1 : 2}` }, `<span>${this.t.seat(group, i, this.kinds)}</span>${this.theme === 'puddle' ? '<i class="muck"></i>' : ''}<b class="tag">${k + 1}</b>`);
     onTap(el, () => this.recount(el));
     this.goal.append(el);
@@ -296,6 +298,7 @@ export class Sum {
 
   /** During the question: each one that is tapped is counted again. */
   recount(el) {
+    if (this.letGo) { this.letGo(el); return; }          // not the question yet: this one leaves
     // "Can you find number nine?" It is on a friend as well as on a card, and whoever taps it there has found it.
     if (this.asking && this.finding && el.classList.contains('told')) {
       const n = +el.querySelector('.tag').textContent;
@@ -406,7 +409,7 @@ export class Sum {
     });
     this.asking = true;
     this.touched = Date.now();
-    this.again = () => { this.touched = Date.now(); say(`q.${this.theme}`); };
+    this.again = () => { this.touched = Date.now(); say(sum.less ? `left.${this.t.word}s` : `q.${this.theme}`); };
     this.again();
     // nobody answers: the question again, then they are counted aloud
     scene.run(async () => {
@@ -441,6 +444,7 @@ export class Sum {
 
   /** The whole sum, from the first friend to the coin. -> was it right at the first try? null: yes, but it had been told */
   async run() {
+    if (this.sum.less) return this.takeAway();
     const { scene, sum: { a, b, total }, t } = this;
     soon(t.intro(a), t.more(b), `q.${this.theme}`, `f${a}_${b}`, ...Array.from({ length: total }, (_, i) => `n${i + 1}`));
     await scene.wait(350);
@@ -455,30 +459,143 @@ export class Sum {
     return this.ask();
   }
 
+  // ---- taking away: first so many are there, then some leave, and now? ----
+  async takeAway() {
+    const { scene, theme, sum: { a, b, total }, t } = this;
+    const [first, then] = [`in.${theme}${a}`, `go.${theme}${b}`];
+    soon(first, then, `left.${t.word}s`, `t${a}_${b}`, ...Array.from({ length: Math.max(b, total) }, (_, i) => `n${i + 1}`));
+    await scene.wait(350);
+    for (let i = 0; i < a; i += 1) { const seat = this.seat(0, i); seat.classList.remove('hide'); popIn(seat.firstElementChild, i * 80); }
+    if (this.sign) this.sign.textContent = a;
+    play(theme === 'rocket' ? 'twinkle' : theme === 'apples' ? 'rustle' : 'steps', a);
+    this.again = () => say(first);
+    this.again();
+    await scene.wait(Math.max(a * 80 + 400, lasts(first) + 250));
+    if (theme === 'apples') this.sit();
+    this.again = () => say(then);
+    this.again();
+    await this.leave(b, then);
+    await scene.wait(450);
+    // at first those that are left get their numbers, so that the last one tells how many
+    if (this.help.numbers) {
+      for (const [i, s] of this.seats.entries()) { s.querySelector('.tag').textContent = i + 1; s.classList.add('told'); bounce(s.firstElementChild, 300); play('count', i + 1, theme); await scene.wait(300); }
+      await scene.wait(250);
+    }
+    return this.ask();
+  }
+
+  /** Each one that is tapped leaves, and is counted aloud, until b are gone. Any of them will do. */
+  async leave(b, hint) {
+    const { scene } = this;
+    const going = new Set();
+    let queue = Promise.resolve();
+    let last = Date.now();
+    let k = 0;
+    let gone = 0;
+    let done;
+    const all = new Promise((ok) => { done = ok; });
+    const go = async (seat, quick) => {
+      const n = k += 1;
+      // its number is seen and heard in the same moment, and then it goes
+      if (!quick) { seat.querySelector('.tag').textContent = n; seat.classList.add('told'); play('count', n, this.theme); say(`n${n}`); bounce(seat.firstElementChild, 260); await scene.wait(280); }
+      this.seats = this.seats.filter((x) => x !== seat);
+      this.off(seat, n, quick).then(() => { gone += 1; if (gone === b) done(); });
+      await scene.wait(quick ? 110 : Math.max(0, counted(n) - 280));
+    };
+    this.letGo = (seat) => {
+      if (going.has(seat)) return;
+      if (going.size >= b) { bounce(seat.firstElementChild); return; }          // enough: this one stays
+      last = Date.now();
+      this.point(null);
+      play('tap');
+      const now = this.help.together ? [seat, ...this.seats.filter((x) => x !== seat).reverse()].slice(0, b) : [seat];
+      for (const x of now) { going.add(x); queue = queue.then(() => scene.on && go(x, this.help.together)); }
+      queue.catch(() => {});
+    };
+    scene.run(async () => {
+      for (let help = 0; going.size < b;) {
+        await scene.wait(600);
+        const quiet = Date.now() - last;
+        if (going.size < b && !nobody() && quiet > (this.first && !help ? lasts(hint) + 2200 : 6500 + (help ? 0 : lasts(hint)))) { last = Date.now(); help += 1; this.point(this.seats.find((x) => !going.has(x))); say(hint); }
+      }
+      this.point(null);
+    });
+    await scene.wait(all);
+    this.letGo = null;
+  }
+
+  /** One of them goes: home over the meadow, off the bus, up into the sky, or into the pet. -> a promise: it is gone */
+  off(seat, n, quick) {
+    const { theme, field, plan: p, t, kinds } = this;
+    const body = seat.firstElementChild;
+    const r = body.getBoundingClientRect();
+    if (theme === 'apples') {
+      const e = this.eater.getBoundingClientRect();
+      const z = r.width * 0.34;
+      seat.classList.remove('told');
+      return fly(body, { left: e.left + e.width / 2 - z / 2, top: e.top + e.height * 0.52, width: z, height: z }, { ms: 520, high: 0.3, turn: 200 }).then(() => { if (!this.scene.on) return; seat.remove(); play('munch'); bounce(this.eater.firstElementChild, 300); });
+    }
+    const f = field.getBoundingClientRect();
+    const w = theme === 'bus' ? Math.min(p.most * 0.62, r.width * 1.25) : r.width;
+    const h = w * (theme === 'rocket' ? 1 : t.tall);
+    const [x, y] = [r.left - f.left + (r.width - w) / 2, r.top - f.top + (r.height - h) / 2];
+    const el = make('div.thing.going.off', { style: `left:${x}px;top:${y}px;width:${w}px;height:${h}px;font-size:${this.goal.style.fontSize}` }, `${theme === 'bus' ? t.thing(0, n, kinds) : body.innerHTML}${quick ? '' : `<b class="tag">${n}</b>`}`);
+    if (!quick) el.classList.add('told');
+    field.append(el);
+    if (theme === 'puddle') { play('splash'); burst(this.scene, { left: r.left, width: r.width, top: r.bottom - r.height * 0.15, height: 10 }, { n: 7, colours: ['#96653F', '#B58256', '#6E4630'], size: r.width * 0.18, far: r.width, up: r.width }); } else play('hop');
+    seat.remove();
+    if (theme === 'rocket') {          // it stays in the sky, small and far away
+      const box = p.crowds[n % p.crowds.length];
+      const s = Math.max(16, w * 0.42);
+      const to = { left: f.left + box.x + (0.12 + 0.76 * Math.random()) * Math.max(0, box.w - s), top: f.top + box.y + box.h * (0.06 + 0.4 * Math.random()), width: s, height: s };
+      const [dx, dy] = [to.left + s / 2 - (r.left + r.width / 2), to.top + s / 2 - (r.top + r.height / 2)];
+      play('twinkle');
+      return animate(el, [{ transform: 'none' }, { transform: `translate(${dx * 0.3}px, ${dy * 0.3 - 46}px) scale(1.15) rotate(130deg)`, offset: 0.4 }, { transform: `translate(${dx}px, ${dy}px) scale(${s / w}) rotate(360deg)` }], 820, { ease: 'out', fill: 'forwards' }).then(() => { el.classList.remove('told'); el.classList.add('far'); });
+    }
+    // over the meadow, or along the pavement, in hops; to the side where nothing stands in the way
+    const side = p.upright && n % 2 === 0 ? 1 : -1;
+    const dx = side < 0 ? -(x + w + 20) : p.W - x + 20;
+    const dy = p.narrow ? 0 : p.goal.y - h * (theme === 'bus' ? 0.86 : 0.72) - y;
+    const at = (q, up) => ({ transform: `translate(${(dx * q).toFixed(1)}px, ${(dy - up * h).toFixed(1)}px)` });
+    return animate(el, [{ transform: 'none', easing: 'ease-out' }, { ...at(0.1, 0.5), easing: 'ease-in' }, { ...at(0.22, 0), easing: 'ease-out' }, { ...at(0.35, 0.28), easing: 'ease-in' }, { ...at(0.48, 0), easing: 'ease-out' }, { ...at(0.61, 0.28), easing: 'ease-in' }, { ...at(0.74, 0), easing: 'ease-out' }, { ...at(0.87, 0.28), easing: 'ease-in' }, at(1, 0)], 1250, { ease: 'line', fill: 'forwards' }).then(() => el.remove());
+  }
+
+  /** The pet comes, and sits by the box of apples. */
+  sit() {
+    const { s, x, y } = this.eats();
+    const come = !this.eater;
+    if (come) { this.eater = make('div.eater', {}, this.pal.body); this.field.insertBefore(this.eater, this.goal); }
+    Object.assign(this.eater.style, { width: `${s}px`, left: `${x}px`, top: `${y}px` });
+    if (!come) return Promise.resolve();
+    play('boing');
+    return animate(this.eater, [{ transform: 'translateY(90%) scale(.8)' }, { transform: 'translateY(-6%)', offset: 0.7 }, { transform: 'none' }], 460, { ease: 'out' });
+  }
+
   /** Right! The sum in numbers, a little show, and a coin. */
   async cheer(tellCoin) {
-    const { scene, sum: { a, b, total } } = this;
+    const { scene, sum: { a, b, total, less } } = this;
+    const said = `${less ? 't' : 'f'}${a}_${b}`;
     this.again = null;
     this.home.disabled = true;
-    const fact = make('div.fact', { role: 'img', 'aria-label': `${a} and ${b} makes ${total}` }, `<b class="a">${a}</b><i>+</i><b class="b">${b}</b><i>=</i><b class="c">${total}</b>`);
+    const fact = make('div.fact', { role: 'img', 'aria-label': less ? `${a} take away ${b} leaves ${total}` : `${a} and ${b} makes ${total}` }, `<b class="a">${a}</b><i>${less ? '−' : '+'}</i><b class="b">${b}</b><i>=</i><b class="c">${total}</b>`);
     this.field.append(fact);
     this.fact = fact;
     this.aside();
     // each part of it comes when it is said: "four and three makes seven" (measured in the recordings)
-    const spoken = lasts(`f${a}_${b}`);
-    [...fact.children].forEach((x, i) => popIn(x, spoken * [0, 0.15, 0.28, 0.4, 0.55][i]));
+    const spoken = lasts(said);
+    [...fact.children].forEach((x, i) => popIn(x, spoken * (less ? [0, 0.13, 0.36, 0.54, 0.67] : [0, 0.15, 0.28, 0.4, 0.55])[i]));
     this.palButton.classList.add('glad');
     bounce(this.palButton);
-    const [x, y, z] = this.seats[0] ? [this.seats.slice(0, a), this.seats.slice(a), this.seats] : [[], [], []];
-    say(`f${a}_${b}`);
-    const long = Math.max(1700, lasts(`f${a}_${b}`));
+    const [x, y, z] = [less ? [] : this.seats.slice(0, a), less ? [] : this.seats.slice(a), this.seats];
+    say(said);
+    const long = Math.max(1700, spoken);
     x.forEach((s) => bounce(s.firstElementChild));
     await scene.wait(long * 0.3);
     y.forEach((s) => bounce(s.firstElementChild));
-    await scene.wait(long * 0.27);
+    await scene.wait(long * (less ? 0.37 : 0.27));
     z.forEach((s) => { s.classList.add('glad'); bounce(s.firstElementChild); });
     if (this.sign) this.sign.textContent = total;
-    await scene.wait(long * 0.43 + 150);
+    await scene.wait(long * (less ? 0.33 : 0.43) + 150);
     for (const s of this.seats) s.classList.remove('told');
     // the tune comes when the sentence is over, and everybody dances to it, one after the other
     confetti(scene, 26);
@@ -534,11 +651,8 @@ export class Sum {
 
   async apples() {
     const { scene } = this;
-    const { s, x, y } = this.eats();
-    const eater = make('div.eater', { style: `width:${s}px;left:${x}px;top:${y}px` }, this.pal.body);
-    this.field.insertBefore(eater, this.goal);
-    play('boing');
-    await scene.wait(animate(eater, [{ transform: 'translateY(90%) scale(.8)' }, { transform: 'translateY(-6%)', offset: 0.7 }, { transform: 'none' }], 460, { ease: 'out' }));
+    await scene.wait(this.sit());
+    const { eater } = this;
     const yummy = say('win.apples');
     eater.firstElementChild.classList.add('glad');
     const step = Math.max(150, Math.min(330, 2100 / this.seats.length));

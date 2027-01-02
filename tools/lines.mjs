@@ -10,7 +10,7 @@ const p = (id, t) => { out[id] = { t, v: 'p' }; };
 
 for (let i = 1; i <= 20; i += 1) n(`n${i}`, `${Cap(N[i])}.`);
 for (let i = 1; i <= 10; i += 1) n(`is${i}`, `That's ${N[i]}.`);
-for (let i = 2; i <= 10; i += 1) n(`find${i}`, `Can you find number ${N[i]}?`);
+for (let i = 1; i <= 10; i += 1) n(`find${i}`, `Can you find number ${N[i]}?`);
 for (let a = 1; a <= 9; a += 1) for (let b = 1; a + b <= 10; b += 1) n(`f${a}_${b}`, `${Cap(N[a])} and ${N[b]} makes ${N[a + b]}!`);
 for (let a = 1; a <= 9; a += 1) {
   const one = a === 1;
@@ -23,6 +23,24 @@ for (let a = 1; a <= 9; a += 1) {
   n(`pink${a}`, `And ${N[a]} pink ${one ? 'star' : 'stars'}!`);
   n(`need${a}`, `You need ${N[a]} more ${one ? 'coin' : 'coins'}.`);
 }
+// taking away: first so many are there, then some leave, and how many are left?
+for (let a = 2; a <= 10; a += 1) {
+  n(`in.puddle${a}`, `${Cap(N[a])} friends are in the puddle.`);
+  n(`in.bus${a}`, `${Cap(N[a])} friends are on the bus.`);
+  n(`in.apples${a}`, `There are ${N[a]} apples in the box.`);
+  n(`in.rocket${a}`, `There are ${N[a]} stars in the rocket.`);
+  for (let b = 1; b < a; b += 1) n(`t${a}_${b}`, `${Cap(N[a])} take away ${N[b]} leaves ${N[a - b]}!`);
+}
+for (let b = 1; b <= 9; b += 1) {
+  const one = b === 1;
+  n(`go.puddle${b}`, `${Cap(N[b])} ${one ? 'wants' : 'want'} to go home. Tap ${N[b]} ${one ? 'friend' : 'friends'}!`);
+  n(`go.bus${b}`, `${Cap(N[b])} ${one ? 'wants' : 'want'} to get off. Tap ${N[b]} ${one ? 'friend' : 'friends'}!`);
+  n(`go.rocket${b}`, `${Cap(N[b])} ${one ? 'wants' : 'want'} to fly away. Tap ${N[b]} ${one ? 'star' : 'stars'}!`);
+  p(`go.apples${b}`, `I'm hungry! Can I have ${N[b]} ${one ? 'apple' : 'apples'}?`);
+}
+n('left.friends', 'How many friends are left?');
+n('left.apples', 'How many apples are left?');
+n('left.stars', 'How many stars are left?');
 n('q.puddle', 'How many friends are in the puddle?');
 n('q.bus', 'How many friends are on the bus?');
 n('q.apples', 'How many apples are in the box?');

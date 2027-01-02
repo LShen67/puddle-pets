@@ -29,6 +29,7 @@
       <section>
         <h3>How it is going</h3>
         <p id="g-sums"></p>
+        <div class="switch2" role="group" aria-label="Which sums"><button type="button" id="g-plus" aria-pressed="true">Adding +</button><button type="button" id="g-minus" aria-pressed="false">Taking away −</button></div>
         <div id="g-chart" role="img"></div>
         <p class="key"><span><i class="k3"></i>knows it</span> <span><i class="k2"></i>getting there</span> <span><i class="k1"></i>still hard</span> <span><i class="k0"></i>not met yet</span></p>
         <div id="g-days" role="img"></div>
@@ -59,6 +60,16 @@
         <label><input type="radio" name="g-upto" value="grow"><span><b>Grow by themselves</b>Start with answers up to 3. Right at the first try a few times, and they get bigger, up to 10. Two slips, and they get easier again.</span></label>
         <label><input type="radio" name="g-upto" value="5"><span><b>Answers up to 5 only</b></span></label>
         <label><input type="radio" name="g-upto" value="10"><span><b>Answers up to 10 at once</b></span></label>
+      </fieldset>
+
+      <fieldset>
+        <legend>Taking away</legend>
+        <p class="note">Some friends leave. How many are left? It has its own steps, and begins with one less. In a round of five sums:</p>
+        <div class="pills">
+          <label><input type="radio" name="g-less" value="2"><span>Two of five</span></label>
+          <label><input type="radio" name="g-less" value="5"><span>All</span></label>
+          <label><input type="radio" name="g-less" value="0"><span>None</span></label>
+        </div>
       </fieldset>
 
       <fieldset>

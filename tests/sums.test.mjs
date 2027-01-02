@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { STAGES, choicesFor, learn, nextSum, within } from '../sums.js';
+import { STAGES, LESS, choicesFor, isSum, keyOf, learn, mixed, nextLess, nextSum, within, withinLess } from '../sums.js';
 
 // chance that is the same each time
 const dice = (seed) => () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
-const start = (stage = 0) => ({ stage, run: 0, slips: 0, seen: {} });
+const start = (stage = 0, less = 0) => ({ stage, run: 0, slips: 0, seen: {}, less: { stage: less, run: 0, slips: 0 } });
 /** A child who is right at the first try with this chance. -> the sums, and the stage after each */
 function child(chance, n, rnd, upto = 'grow', from = start()) {
   let learnt = from;
@@ -101,4 +101,31 @@ test('a grown-up can hold it at five, or go to ten at once', () => {
 test('in the end all 45 sums to ten are met', () => {
   const met = new Set(child(1, 700, dice(8), 'grow', start(6)).map((x) => `${x.a}+${x.b}`));
   assert.equal(met.size, 45);
+});
+
+// ---- taking away ----
+/** A child who only takes away, and is right at the first try with this chance */
+function taker(chance, n, rnd, upto = 'grow') {
+  let learnt = { ...start(6, withinLess(0, upto)) }; const before = []; const out = [];
+  for (let i = 0; i < n; i += 1) { const s = nextLess(learnt, before, rnd); before.push(keyOf(s.a, s.b, true)); const was = learnt; learnt = { ...learnt, ...learn(learnt, s, rnd() < chance, upto) }; assert.equal(learnt.stage, was.stage); out.push({ ...s, at: was.less.stage, stage: learnt.less.stage }); }
+  return out;
+}
+test('taking away, at every stage: some leave, some are left, and the answer is on a card', () => {
+  const rnd = dice(5);
+  LESS.forEach((st, stage) => { const before = []; for (let i = 0; i < 300; i += 1) { const s = nextLess(start(6, stage), before, rnd); assert.ok(s.less && s.b >= 1 && s.b <= st.most && s.a <= st.top && s.total === s.a - s.b && s.total >= 1, JSON.stringify(s)); assert.ok(s.choices.length === 3 && s.choices.includes(s.total) && s.choices[0] >= 1 && s.choices[2] <= 10, JSON.stringify(s)); assert.notEqual(keyOf(s.a, s.b, true), before[before.length - 1]); before.push(keyOf(s.a, s.b, true)); } });
+});
+test('it begins with one less, grows by itself, and leaves adding alone', () => {
+  for (let seed = 1; seed < 20; seed += 1) { const good = taker(1, 40, dice(seed * 91)); assert.ok(good.slice(0, 2).every((s) => s.b === 1 && s.a <= 3)); assert.equal(good[39].stage, 5); }
+  let sum = 0; for (let seed = 1; seed < 40; seed += 1) sum += taker(1 / 3, 40, dice(seed * 37))[39].stage; assert.ok(sum / 39 < 1.6, String(sum / 39));
+  const five = taker(1, 60, dice(4), 5); assert.ok(five.every((s) => s.a <= 5)); assert.ok(taker(0, 30, dice(4), 10).every((s) => s.stage >= 3));
+  const l = learn({ ...start(3, 2), run: 2 }, { a: 3, b: 1 }, true); assert.ok(l.stage === 4 && !('less' in l));
+});
+test('five and two, and five less two, are two different things', () => {
+  let l = { ...start(3, 2) }; l = { ...l, ...learn(l, { a: 5, b: 2 }, true) }; l = { ...l, ...learn(l, { a: 5, b: 2, less: true }, false) };
+  assert.deepEqual(l.seen, { '5+2': { n: 1, ok: 1, due: false }, '5-2': { n: 1, ok: 0, due: true } });
+  assert.ok(['1+1', '9+1', '10-9', '2-1'].every(isSum) && !['9+2', '11-3', '3-3', '2-5', '0+1', '1+0', 'x', '5*2'].some(isSum));
+});
+test('two of five are to take away, never the first; or all, or none', () => {
+  const rnd = dice(8); const at = [0, 0, 0, 0, 0]; for (let i = 0; i < 400; i += 1) { const m = mixed(2, rnd); assert.equal(m.filter(Boolean).length, 2); m.forEach((x, k) => { at[k] += x ? 1 : 0; }); } assert.equal(at[0], 0); assert.ok(at.slice(1).every((n) => n > 150 && n < 250), at.join());
+  assert.deepEqual(mixed(0), Array(5).fill(false)); assert.deepEqual(mixed(5), Array(5).fill(true));
 });

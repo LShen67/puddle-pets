@@ -1,6 +1,6 @@
 // Puddle Pets: what is remembered. Coins, pets, what was bought, and how the sums are going. No page here.
 
-import { within, STAGES } from './sums.js';
+import { isSum, LESS, STAGES, within, withinLess } from './sums.js';
 
 export const PETS = ['dragon', 'stego', 'piglet', 'puppy', 'kitten', 'bunny', 'dino', 'duckling'];
 export const SHOP = {
@@ -22,10 +22,11 @@ const REST = 30 * 60e3;                  // how long the pet naps, and the pause
 
 export const fresh = () => ({
   v: 1, coins: 0, stage: 0, run: 0, slips: 0, seen: {}, last: [],
+  less: { stage: 0, run: 0, slips: 0 },  // taking away has levels of its own
   chosen: '', won: 0, pets: [], at: 0, own: [],
   rounds: 0, sums: 0, go: 0, goAt: 0, nap: 0, days: {},
   born: 0,                               // when a grown-up last started all over
-  set: { name: '', upto: 'grow', nap: 3, voice: true, sounds: true, music: true },
+  set: { name: '', upto: 'grow', less: 2, nap: 3, voice: true, sounds: true, music: true },
 });
 
 const whole = (x, low, high) => Number.isInteger(x) && x >= low && x <= high;
@@ -42,14 +43,18 @@ export function read(text) {
   if (typeof set.name === 'string') s.set.name = set.name.slice(0, 20);
   if (['grow', 5, 10].includes(set.upto)) s.set.upto = set.upto;
   if ([0, 2, 3, 5].includes(set.nap)) s.set.nap = set.nap;
+  if ([0, 2, 5].includes(set.less)) s.set.less = set.less;
   for (const x of ['voice', 'sounds', 'music']) if (typeof set[x] === 'boolean') s.set[x] = set[x];
   if (whole(k.stage, 0, STAGES.length - 1)) s.stage = k.stage;
   s.stage = within(s.stage, s.set.upto);
+  const less = k.less && typeof k.less === 'object' ? k.less : {};
+  if (whole(less.stage, 0, LESS.length - 1)) s.less.stage = less.stage;
+  for (const x of ['run', 'slips']) if (whole(less[x], 0, 1e6)) s.less[x] = less[x];
+  s.less.stage = withinLess(s.less.stage, s.set.upto);
   for (const [key, x] of Object.entries(k.seen || {})) {
-    const m = /^([1-9])\+([1-9])$/.exec(key);
-    if (m && +m[1] + +m[2] <= 10 && x && whole(x.n, 1, 1e6) && whole(x.ok, 0, x.n)) s.seen[key] = { n: x.n, ok: x.ok, due: !!x.due };
+    if (isSum(key) && x && whole(x.n, 1, 1e6) && whole(x.ok, 0, x.n)) s.seen[key] = { n: x.n, ok: x.ok, due: !!x.due };
   }
-  if (Array.isArray(k.last)) s.last = k.last.filter((x) => /^[1-9]\+[1-9]$/.test(x)).slice(-3);
+  if (Array.isArray(k.last)) s.last = k.last.filter((x) => typeof x === 'string' && isSum(x)).slice(-3);
   if (Array.isArray(k.own)) s.own = [...new Set(k.own.filter((id) => ['toys', 'wear', 'garden'].includes(shelfOf(id))))];
   const kinds = new Set();
   for (const p of Array.isArray(k.pets) ? k.pets : []) {

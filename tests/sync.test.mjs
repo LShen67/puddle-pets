@@ -250,3 +250,16 @@ test('started all over before connecting: a grown-up is asked, and both answers 
   // nothing from before: no question
   const g = hub(); const a = device(g, home({ coins: 3 })); const b = device(g); await a.sync.connect(KEY); assert.equal(await b.sync.connect(KEY), ''); end(a, b);
 });
+
+test('taking away is shared as well: its level, what was met, and how much of it a grown-up wants', () => {
+  const base = home({ stage: 4, sums: 20, seen: { '5-2': { n: 2, ok: 1, due: true } } }); const a = copy(base); const b = copy(base);
+  Object.assign(a, learn(a, { a: 5, b: 2, less: true }, true)); a.less = { stage: 2, run: 1, slips: 0 }; b.set.less = 5; Object.assign(b, learn(b, { a: 4, b: 1, less: true }, true));
+  const m = merge(base, a, b); assert.equal(m.less.stage, 2); assert.deepEqual(m.seen['5-2'], { n: 3, ok: 2, due: false }); assert.deepEqual(m.seen['4-1'], { n: 1, ok: 1, due: false }); assert.equal(m.set.less, 5); assert.equal(m.stage, 4); assert.equal(textOf(merge(base, b, a)), textOf(m));
+});
+
+test('an older version on the other device leaves taking away out, and nothing is lost', async () => {
+  const g = hub(); const a = device(g, home({ stage: 4, sums: 20, coins: 5, less: { stage: 3, run: 1, slips: 0 }, seen: { '5-2': { n: 4, ok: 3, due: false }, '2+1': { n: 2, ok: 2, due: false } } })); a.state.set.less = 5; assert.equal(await a.sync.connect(KEY), '');
+  // the older one takes it over, wins two coins, and writes what it knows
+  const open = () => JSON.parse(Buffer.from(g.file, 'base64').toString()); const box = open(); delete box.state.less; delete box.state.set.less; delete box.state.seen['5-2']; box.state.coins += 2; box.state.sums += 1; box.state.seen['2+1'].n += 1; box.n += 1; g.file = Buffer.from(JSON.stringify(box)).toString('base64'); g.sha += 1;
+  assert.equal(await a.sync.now(true), ''); assert.equal(a.state.coins, 7); assert.equal(a.state.sums, 21); assert.deepEqual(a.state.less, { stage: 3, run: 1, slips: 0 }); assert.equal(a.state.set.less, 5); assert.deepEqual(a.state.seen['5-2'], { n: 4, ok: 3, due: false }); assert.equal(a.state.seen['2+1'].n, 3); end(a);
+});

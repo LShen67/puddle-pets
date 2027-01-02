@@ -57,6 +57,7 @@ export function merge(base, mine, theirs) {
   }
 
   Object.assign(out, either((s) => ({ stage: s.stage, run: s.run, slips: s.slips }), (m, t) => (t.stage > m.stage ? t : m)));
+  out.less = either((s) => s.less, (m, t) => (t.stage > m.stage ? t : m));
   out.last = either((s) => s.last);
   Object.assign(out, either((s) => ({ go: s.go, goAt: s.goAt }), (m, t) => (t.goAt > m.goAt ? t : m)));
   out.nap = either((s) => s.nap, (m, t) => Math.max(m, t));       // the nap is for the child, so for both; a round that ends on the other device wakes nobody
@@ -77,7 +78,7 @@ export function merge(base, mine, theirs) {
   }
   for (const old of Object.keys(out.days).sort().slice(0, -14)) delete out.days[old];
 
-  for (const k of ['name', 'upto', 'nap']) out.set[k] = either((s) => s.set[k]);
+  for (const k of ['name', 'upto', 'less', 'nap']) out.set[k] = either((s) => s.set[k]);
   if (!base && !out.set.name) out.set.name = mine.set.name || theirs.set.name;
   return done(out);
 }

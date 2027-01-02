@@ -3,7 +3,7 @@
 import { make } from './stage.js';
 import { ICON } from './props.js';
 import { asleep, fresh, wakeUp } from './state.js';
-import { within } from './sums.js';
+import { LESS, within, withinLess } from './sums.js';
 import { APPLE, hearOwn, newOwn, setOwn, tryOut } from './audio.js';
 import { keyPage } from './sync.js';
 import { add, kept, MOST, record, remove, removeAll } from './voices.js';
@@ -45,30 +45,34 @@ function part(which) {
 let sure = 0;                            // when "Really?" was asked. (Out here, as the buttons below are told only once what to do)
 let before = null;                       // how far the child was: a grown-up who tries all the choices changes nothing by it
 /** News from the other device while this page is open: the child is as far as it says, unless it is only the choice here that holds it back. */
-const catchOn = ({ sums, stage, run, slips, set }) => { if (before && stage !== within(before.stage, set.upto)) before = { sums, stage, run, slips }; };
+const catchOn = ({ sums, stage, run, slips, less, set }) => { if (before && (stage !== within(before.stage, set.upto) || less.stage !== withinLess(before.less.stage, set.upto))) before = { sums, stage, run, slips, less: { ...less } }; };
+let minus = false;                       // which chart is shown
 /** invited: a key that came with a link from another device */
 export function grownUps(app, invited = '') {
   const d = $('grown');
   const { state } = app;
-  const remember = () => { const { sums, stage, run, slips } = app.state; if (!before || before.sums !== sums) before = { sums, stage, run, slips }; };
+  const remember = () => { const { sums, stage, run, slips, less } = app.state; if (!before || before.sums !== sums) before = { sums, stage, run, slips, less: { ...less } }; };
   const draw = () => {
     const s = app.state;
     $('g-name').value = s.set.name;
     d.querySelector(`[name="g-upto"][value="${s.set.upto}"]`).checked = true;
     d.querySelector(`[name="g-nap"][value="${s.set.nap}"]`).checked = true;
+    d.querySelector(`[name="g-less"][value="${s.set.less}"]`).checked = true;
     $('g-voice').checked = s.set.voice;
     $('g-sounds').checked = s.set.sounds;
     $('g-music').checked = s.set.music;
     $('g-wake').hidden = !asleep(s);
-    const knows = Object.values(s.seen).filter((x) => level(x) === 3).length;
-    const top = [3, 5, 5, 7, 10, 10, 10][s.stage];
-    $('g-sums').textContent = s.sums ? `${s.sums} ${s.sums === 1 ? 'sum' : 'sums'} done. Now: answers up to ${top}. ${knows} of the 45 sums are known well.` : 'Nothing yet. Play a round of five sums first.';
+    const sign = minus ? '-' : '+';
+    const knows = Object.entries(s.seen).filter(([key, x]) => key.includes(sign) && level(x) === 3).length;
+    const top = minus ? LESS[s.less.stage].top : [3, 5, 5, 7, 10, 10, 10][s.stage];
+    $('g-sums').textContent = s.sums ? `${s.sums} ${s.sums === 1 ? 'sum' : 'sums'} done. ${minus ? `Taking away: now from up to ${top}` : `Adding: now answers up to ${top}`}. ${knows} of these 45 are known well.` : 'Nothing yet. Play a round of five sums first.';
+    for (const [id, on] of [['g-plus', !minus], ['g-minus', minus]]) $(id).setAttribute('aria-pressed', String(on));
     // all sums to ten: the first number downwards, the second across
     let cells = '<i class="h"></i>';
-    for (let b = 1; b <= 9; b += 1) cells += `<i class="h">+${b}</i>`;
-    for (let a = 1; a <= 9; a += 1) {
+    for (let b = 1; b <= 9; b += 1) cells += `<i class="h">${minus ? '−' : '+'}${b}</i>`;
+    for (let a = minus ? 2 : 1; a <= (minus ? 10 : 9); a += 1) {
       cells += `<i class="h">${a}</i>`;
-      for (let b = 1; b <= 9; b += 1) { const x = s.seen[`${a}+${b}`]; cells += a + b > 10 ? '<i></i>' : `<i class="k${level(x)}" title="${a} + ${b} = ${a + b}${x ? `: right at the first try ${x.ok} of ${x.n}` : ''}">${a + b}</i>`; }
+      for (let b = 1; b <= 9; b += 1) { const x = s.seen[`${a}${sign}${b}`]; const is = minus ? a - b : a + b; cells += is > 10 || is < 1 ? '<i></i>' : `<i class="k${level(x)}" title="${a} ${minus ? '−' : '+'} ${b} = ${is}${x ? `: right at the first try ${x.ok} of ${x.n}` : ''}">${is}</i>`; }
     }
     $('g-chart').innerHTML = cells;
     $('g-chart').setAttribute('aria-label', `${knows} of 45 sums are known well`);
@@ -90,7 +94,8 @@ export function grownUps(app, invited = '') {
     d.addEventListener('change', (ev) => {
       if (['g-name', 'g-key', 'g-share'].includes(ev.target.id)) return;             // kept while typing. And Safari loses the next tap when the page is drawn anew under the finger
       const s = app.state;
-      if (ev.target.name === 'g-upto') { s.set.upto = ev.target.value === 'grow' ? 'grow' : +ev.target.value; const was = s.stage; s.stage = within(before.stage, s.set.upto); const same = s.stage === before.stage; s.run = same ? before.run : 0; s.slips = same ? before.slips : 0; if (was !== s.stage) app.forget(); }
+      if (ev.target.name === 'g-upto') { s.set.upto = ev.target.value === 'grow' ? 'grow' : +ev.target.value; const was = s.stage; s.stage = within(before.stage, s.set.upto); const same = s.stage === before.stage; s.run = same ? before.run : 0; s.slips = same ? before.slips : 0; const now = withinLess(before.less.stage, s.set.upto); if (was !== s.stage || now !== s.less.stage) app.forget(); s.less = now === before.less.stage ? { ...before.less } : { stage: now, run: 0, slips: 0 }; }
+      if (ev.target.name === 'g-less') { s.set.less = +ev.target.value; app.mix(); }
       if (ev.target.name === 'g-nap') s.set.nap = +ev.target.value;
       if (ev.target.id === 'g-voice') s.set.voice = ev.target.checked;
       if (ev.target.id === 'g-sounds') s.set.sounds = ev.target.checked;
@@ -99,6 +104,7 @@ export function grownUps(app, invited = '') {
       app.heard();
       const keep = d.scrollTop; draw(); d.scrollTop = keep;
     });
+    for (const [id, on] of [['g-plus', false], ['g-minus', true]]) $(id).addEventListener('click', () => { minus = on; const at = d.scrollTop; draw(); d.scrollTop = at; });
     $('g-wake').addEventListener('click', () => { wakeUp(app.state); app.save(); draw(); });
     $('g-reset').addEventListener('click', () => {
       if (!sure) { sure = Date.now(); $('g-reset').textContent = `Really? Pets, coins, the name and all settings go${app.sync.isOn() ? ', on every device' : ''}${takes.length ? `, and your ${takes.length === 1 ? 'recording' : 'recordings'}${takes.some((v) => app.share.known(v.name)) ? '' : ' on this one'}` : ''}. Tap again`; return; }

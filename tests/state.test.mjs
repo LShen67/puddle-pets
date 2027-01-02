@@ -79,7 +79,7 @@ test('the days for the grown-ups: two weeks, no more', () => {
 test('what was kept comes back as it was', () => {
   const s = home({ coins: 20, stage: 3, seen: { '4+3': { n: 4, ok: 2, due: true } }, last: ['4+3', '1+1'], rounds: 2, sums: 11, days: { '2027-01-01': 11 } });
   buy(s, 'crown'); buy(s, 'ball'); buy(s, 'kitten');
-  s.set.name = 'Zoë'; s.set.upto = 10; s.stage = 5;
+  s.set.name = 'Zoë'; s.set.upto = 10; s.stage = 5; s.set.less = 5; s.less = { stage: 4, run: 2, slips: 1 }; s.seen['7-3'] = { n: 2, ok: 1, due: false }; s.last.push('7-3');
   assert.deepEqual(read(JSON.stringify(s)), s);
 });
 

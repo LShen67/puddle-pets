@@ -6,7 +6,7 @@ import { grownUps, lock } from './grown.js';
 import { Sum, THEMES } from './play.js';
 import { asleep, bringHome, buy, canBuy, count, earn, friendsOf, owns, petOf, read, ROUND, roundDone } from './state.js';
 import { nobody, opens, still } from './stage.js';
-import { learn, nextSum } from './sums.js';
+import { keyOf, learn, mixed, nextLess, nextSum } from './sums.js';
 import { createSync, keyIn, storeOf } from './sync.js';
 import { createShare } from './share.js';
 import { call, drop, kept as voices, take } from './voices.js';
@@ -67,7 +67,7 @@ const app = {
       const four = Object.keys(THEMES).sort(() => Math.random() - 0.5);
       if (!s.sums) four.sort((a, b) => (b === 'puddle') - (a === 'puddle'));
       const fifth = four[Math.floor(Math.random() * 3)];
-      app.going = { themes: [...four, fifth], k: petOf(s) ? 0 : s.won, coins: 0, sum: null };
+      app.going = { themes: [...four, fifth], less: app.mixed(), k: petOf(s) ? 0 : s.won, coins: 0, sum: null };
     }
     app.sum();
   },
@@ -76,11 +76,11 @@ const app = {
     const s = app.state;
     const g = app.going;
     const theme = g.themes[g.k];
-    if (!g.sum) g.sum = nextSum(s, s.last);
+    if (!g.sum) g.sum = (g.less && g.less[g.k] ? nextLess : nextSum)(s, s.last);
     const { sum } = g;
     const kind = friendsOf(s);
     const pet = petOf(s) || { kind, wear: {} };
-    app.show(() => new Sum(host, { theme, sum, stage: s.stage, kind, done: g.k, first: !s.sums, pal: { head: petPicture(pet, { crop: 'head' }), body: petPicture(pet) }, home: () => (petOf(s) ? app.home(false) : app.title()) }));
+    app.show(() => new Sum(host, { theme, sum, stage: sum.less ? s.less.stage : s.stage, kind, done: g.k, first: !s.sums || (!!sum.less && !Object.keys(s.seen).some((x) => x.includes('-'))), pal: { head: petPicture(pet, { crop: 'head' }), body: petPicture(pet) }, home: () => (petOf(s) ? app.home(false) : app.title()) }));
     const mine = app.now;
     mine.scene.run(async () => {
       const first = await mine.run();
@@ -88,7 +88,7 @@ const app = {
       const won = !petOf(s);
       const next = learn(s, sum, first, s.set.upto);
       Object.assign(s, next);
-      s.last = [...s.last, `${sum.a}+${sum.b}`].slice(-3);
+      s.last = [...s.last, keyOf(sum.a, sum.b, sum.less)].slice(-3);
       const tell = s.sums < 1;
       count(s);
       if (won) s.won = Math.min(ROUND - 1, s.won + 1); else g.coins += earn(s, 1);
@@ -106,6 +106,10 @@ const app = {
     });
   },
 
+  /** Which of five are to take away: that begins when adding to five goes well, unless a grown-up wants nothing else. */
+  mixed() { const s = app.state; return mixed(s.set.less === 5 || s.stage > 1 || s.less.stage ? s.set.less : 0); },
+  /** A grown-up chose how many: it counts from the next sum on. */
+  mix() { if (app.going) { app.going.less = app.mixed(); app.going.sum = null; } },
   /** A grown-up changed how big the sums may be: the one that waits is not from that list any more. */
   forget() { if (app.going) app.going.sum = null; },
   /** While the grown-ups' page is open, the game stands still. When it closes, the screen begins once more. */
@@ -152,6 +156,7 @@ function news(was) {
   const who = friendsOf(s);
   if (again || !who) app.going = null;
   if (s.set.upto !== was.set.upto) app.forget();
+  if (s.set.less !== was.set.less) app.mix();
   if (!now) return;                                             // the grown-ups' page looks for itself
   if (now instanceof Title) { if (!now.started && (who !== friendsOf(was) || !s.set.name !== !was.set.name)) app.title(); return; }
   if (again || !who) { if (who || now.sure || !(now instanceof Who)) app.title(); return; }

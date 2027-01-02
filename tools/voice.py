@@ -64,7 +64,7 @@ def stray(x, p):
 
 def plain(s):
     s = re.sub(r"[^a-z0-9 ]", ' ', s.lower().replace("'", '')); s = ' '.join(WORDS.get(int(w), w) if w.isdigit() else w for w in s.split())
-    return ' '.join({'for': 'four', 'make': 'makes', 'shhh': 'shh'}.get(w, w) for w in s.split())
+    return ' '.join({'for': 'four', 'make': 'makes', 'leave': 'leaves', 'want': 'wants', 'shhh': 'shh'}.get(w, w) for w in s.split())
 
 
 def main(folder, only):

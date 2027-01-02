@@ -76,10 +76,10 @@ const check = (name, ok, more) => {
   const press = (page, sel, n = 0) => page.evaluate(([s, i]) => { const el = document.querySelectorAll(s)[i]; if (el) el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0, clientX: el.getBoundingClientRect().x + 5, clientY: el.getBoundingClientRect().y + 5 })); return !!el; }, [sel, n]);
   const enter = async (page) => { await tap(page, '.title .go'); await page.waitForFunction(() => window.pets.app.now && window.pets.app.now.constructor.name !== 'Title'); };
   /** Taps whoever waits, until the question comes. A slow machine gets its time. */
-  const everybodyIn = async (page) => { for (const end = Date.now() + 25000; Date.now() < end && !(await page.locator('.card').count());) { await press(page, '.thing:not(.going)'); await page.waitForTimeout(40); } };
+  const everybodyIn = async (page) => { for (const end = Date.now() + 25000; Date.now() < end && !(await page.locator('.card').count());) { await press(page, '.thing:not(.going)'); await page.evaluate(() => { const n = window.pets.app.now; if (n && n.letGo) { const l = [...document.querySelectorAll('.seat')]; l[Math.floor(Math.random() * l.length)].dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 })); } }); await page.waitForTimeout(40); } };
   /** Plays one sum; wrong: so many wrong cards first. -> the sum */
   async function sum(page, wrong = 0) {
-    await page.waitForSelector('.sum .thing', { state: 'attached' });
+    await page.waitForSelector('.sum .thing, .sum .seat', { state: 'attached' });
     const s = await page.evaluate(() => ({ ...window.pets.app.going.sum, theme: window.pets.app.going.themes[window.pets.app.going.k] }));
     await everybodyIn(page);
     await page.waitForSelector('.card');
@@ -94,6 +94,8 @@ const check = (name, ok, more) => {
     await press(page, `.card[data-n="${s.total}"]`);
     return s;
   }
+  /** Puts up one to take away: a are there, b leave. */
+  const less = (page, theme, a, b) => page.evaluate(([t, x, y]) => { const app = window.pets.app; const from = Math.max(1, Math.min(8, x - y - 1)); window.petsHeard.length = 0; app.going = { themes: Array(5).fill(t), less: Array(5).fill(true), k: 1, coins: 0, sum: { a: x, b: y, total: x - y, less: true, choices: [from, from + 1, from + 2] } }; app.sum(); }, [theme, a, b]);
   /** Puts up one certain sum. */
   const put = (page, theme, a, b) => page.evaluate(([t, x, y]) => { const app = window.pets.app; const from = Math.max(1, Math.min(8, x + y - 1)); app.going = { themes: Array(5).fill(t), k: 1, coins: 0, sum: { a: x, b: y, total: x + y, choices: [from, from + 1, from + 2] } }; app.sum(); }, [theme, a, b]);
   const five = async (page) => { const all = []; for (let i = 0; i < 5; i += 1) { await page.waitForFunction((k) => window.pets.app.now && window.pets.app.now.constructor.name === 'Sum' && window.pets.app.going && window.pets.app.going.k === k && window.pets.app.going.sum && window.pets.app.now.done === k, i, { timeout: 20000 }); all.push(await sum(page)); } return all; };
@@ -192,6 +194,36 @@ const check = (name, ok, more) => {
       // nobody answers at all: it is counted aloud, the number is asked for, and then a hand shows the card
       await put(page, 'rocket', 5, 4); await everybodyIn(page); await page.waitForFunction(() => window.pets.app.now.asking); const real = await page.evaluate(() => { window.skip = 0; const now = Date.now; Date.now = () => now() + window.skip; return 1; }); for (let i = 0; i < 60 && real && !(await page.locator('.sum .hand').count()); i += 1) { await page.evaluate(() => { if (!window.pets.app.now.counting) window.skip += 9000; }); await page.waitForTimeout(160); if (await page.evaluate(() => window.skip > 54e3)) break; }
       check('a hand shows the right card in the end', await page.evaluate(() => { const h = document.querySelector('.hand'); const c = document.querySelector('.card[data-n="9"]'); if (!h || !c) return false; const a = h.getBoundingClientRect(); const b = c.getBoundingClientRect(); return a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top; })); await press(page, '.seat', 8); check('and the friend counts there as well', await over());
+    }),
+
+    'taking away': () => run('taking away', PHONE, HOME({ stage: 4, less: { stage: 2, run: 0, slips: 0 } }), async (page) => {
+      await enter(page); const word = { puddle: 'friends', apples: 'apples', bus: 'friends', rocket: 'stars' }; const ready = () => page.waitForFunction(() => window.pets.app.now.letGo, null, { timeout: 15000 }); const asked = () => page.waitForFunction(() => window.pets.app.now.asking, null, { timeout: 15000 });
+      for (const theme of ['puddle', 'apples', 'bus', 'rocket']) {
+        await less(page, theme, 5, 2); await ready(); check(`${theme}: all are there at first`, await page.locator('.seat').count() === 5);
+        // any of them may go; and when enough have gone, the others stay, whoever is tapped
+        for (const i of [3, 1]) await press(page, '.seat', i); await press(page, '.seat', 0); await press(page, '.seat', 0); await asked(); const h = await heard(page);
+        check(`${theme}: two leave, counted aloud, and three are left`, await page.locator('.seat').count() === 3 && h.join() === `in.${theme}5,go.${theme}2,n1,n2,left.${word[theme]}`, h.join());
+        check(`${theme}: nobody has a number when the question comes`, await page.locator('.seat.told').count() === 0);
+        for (const i of [2, 0, 1]) await press(page, '.seat', i); check(`${theme}: those that are left can be counted`, (await page.locator('.seat .tag').allTextContents()).join() === '2,3,1');
+        await press(page, '.card[data-n="3"]'); await page.waitForSelector('.fact'); check(`${theme}: five less two is three`, (await page.textContent('.fact')).replace(/\s/g, '') === '5−2=3' && (await heard(page)).includes('t5_2')); await page.waitForFunction(() => window.pets.app.going.k === 2 && !document.querySelector('.fact'), null, { timeout: 15000 });
+      }
+      let s = await state(page); check('it is remembered as what it is', s.seen['5-2'].n === 4 && !s.seen['5+2'] && s.less.stage === 3 && s.stage === 4, JSON.stringify([s.seen, s.less, s.stage]));
+      // a slip: those that are left are counted, and no others
+      await less(page, 'bus', 5, 1); await ready(); await press(page, '.seat', 4); await asked(); await press(page, '.card[data-n="5"]'); await page.waitForFunction(() => window.pets.app.now.finding && !window.pets.app.now.busy, null, { timeout: 15000 }); const h = await heard(page); check('after a slip the ones that are left are counted together', h.slice(h.indexOf('is5')).join() === 'is5,together,n1,n2,n3,n4,find4', h.join()); await press(page, '.card[data-n="4"]'); await page.waitForSelector('.fact'); await page.waitForTimeout(250); check('and it comes back', (await state(page)).seen['5-1'].due === true);
+      // the first level: who is left gets a number. The last one: one tap, and all go
+      await page.evaluate(() => { window.pets.app.state.less.stage = 0; }); await less(page, 'puddle', 3, 1); await ready(); await press(page, '.seat', 1); await asked(); check('at first those that are left have numbers', (await page.locator('.seat.told .tag').allTextContents()).join() === '1,2');
+      await page.evaluate(() => { window.pets.app.state.less.stage = 5; }); await less(page, 'rocket', 9, 4); await ready(); await press(page, '.seat', 8); await asked(); check('at last one tap is enough, and nothing is counted aloud', await page.locator('.seat').count() === 5 && !(await heard(page)).some((x) => /^n\d/.test(x)) && await page.locator('.cards.dotted').count() === 0, (await heard(page)).join());
+      // nobody taps: it is said again, and a hand shows one
+      await less(page, 'apples', 4, 1); await ready(); await page.evaluate(() => { const now = Date.now; Date.now = () => now() + 12000; }); await page.waitForSelector('.sum .hand'); check('who waits is helped', (await heard(page)).filter((x) => x === 'go.apples1').length === 2);
+      // a round: two of five, and only what a grown-up wants
+      const round = (n) => page.evaluate((x) => { const a = window.pets.app; a.state.set.less = x; a.going = null; a.round(); return a.going.less.map(Number).join(''); }, n); const two = await round(2); check('two of the five sums are to take away, not the first', two[0] === '0' && [...two].filter((x) => x === '1').length === 2, two); check('or none, or all', await round(0) === '00000' && await round(5) === '11111');
+      await page.evaluate(() => { const a = window.pets.app; a.state.set.less = 2; a.state.stage = 0; a.state.less.stage = 0; a.going = null; a.round(); }); check('not before adding goes well', await page.evaluate(() => window.pets.app.going.less.every((x) => !x)));
+    }, { hurry: 7 }),
+
+    'taking away, for grown-ups': () => run('taking away, for grown-ups', PHONE, HOME({ stage: 4, sums: 30, less: { stage: 4, run: 2, slips: 0 }, seen: { '5+2': { n: 3, ok: 3, due: false }, '5-2': { n: 3, ok: 3, due: false }, '10-3': { n: 2, ok: 0, due: true } } }), async (page) => {
+      await enter(page); await hold(page); check('first the chart for adding', await page.locator('#g-chart .k3').count() === 1 && await page.locator('#g-chart .k1').count() === 0); await page.click('#g-minus'); check('and one for taking away', await page.locator('#g-chart .k3').count() === 1 && await page.locator('#g-chart .k1').textContent() === '7' && await page.locator('#g-chart .k0, #g-chart .k1, #g-chart .k2, #g-chart .k3').count() === 45 && /Taking away: now from up to 10/.test(await page.textContent('#g-sums')), await page.textContent('#g-sums'));
+      check('two of five to begin with', await page.isChecked('[name="g-less"][value="2"]')); await page.click('[name="g-less"][value="0"]'); check('it can be switched off', (await state(page)).set.less === 0);
+      await page.click('[name="g-upto"][value="5"]'); check('"up to 5 only" counts for taking away as well', (await state(page)).less.stage === 2); await page.click('[name="g-upto"][value="grow"]'); const s = await state(page); check('and who only tries the choices changes nothing', s.less.stage === 4 && s.less.run === 2 && s.stage === 4, JSON.stringify(s.less));
     }),
 
     'the music': () => run('the music', PHONE, HOME({ coins: 6 }), async (page) => {
@@ -674,6 +706,11 @@ const check = (name, ok, more) => {
         await see(`${theme}, cards`, '.card, .seat'); s = await small('.card', 76); if (s) bad.push(`${theme}, small cards: ${s}`);
         const over = await page.evaluate(() => { const g = [...document.querySelectorAll('.seat')].map((e) => e.getBoundingClientRect()); return [...document.querySelectorAll('.card')].filter((c) => { const b = c.getBoundingClientRect(); return g.some((x) => x.left < b.right - 3 && x.right > b.left + 3 && x.top < b.bottom - 3 && x.bottom > b.top + 3); }).length; });
         if (over) bad.push(`${theme}: ${over} cards cover something`);
+      }
+      for (const theme of ['puddle', 'apples', 'bus', 'rocket']) {
+        await less(page, theme, 10, 2); await page.waitForFunction(() => window.pets.app.now.letGo, null, { timeout: 15000 }); await see(`${theme}, taking away`, '.seat > span, .eater, .goal > svg');
+        const hid = await page.evaluate(() => { const e = document.querySelector('.eater'); return [...document.querySelectorAll('.seat')].filter((x) => { const r = x.getBoundingClientRect(); const p = document.elementFromPoint(r.left + r.width / 2, r.top + r.height * 0.62); return !(p && p.closest('.seat') === x); }).length + (e ? 0 : 0); }); if (hid > (theme === 'puddle' ? 5 : 0)) bad.push(`${theme}: ${hid} can't be tapped`);
+        await everybodyIn(page); await page.waitForTimeout(160); await see(`${theme}, what is left`, '.seat > span, .card');
       }
       for (const shelf of ['food', 'toys', 'wear', 'garden', 'pets']) { await page.evaluate((x) => window.pets.app.shop(x), shelf); await page.waitForTimeout(200); await see(`shop ${shelf}`, '.ware, .tab, .top button, .customer, .ware .pic, .ware .price'); s = await small('.ware', 56); if (s) bad.push(`shop, small: ${s}`); }
       for (const id of ['apple', 'kitten']) { await page.evaluate((x) => window.pets.app.pay(x, 'shop'), id); await page.waitForTimeout(260); await see(`pay ${id}`, '.coinb, .slots, .slots i, .ware, .pay .home'); s = await small('.purse .coinb', width < 360 || height < 360 ? 36 : 44); if (s) bad.push(`pay, small: ${s}`); }
