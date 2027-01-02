@@ -33,6 +33,7 @@ export function ready({ open, seen }) {
   if (open >= ORDER.length) return false;
   if (!open) return true;
   const x = seen[ORDER[open - 1]] || { n: 0, ok: 0 };
+  if (open < 4 && x.n > 3) return true;          // nobody is kept with one and the same letter: with a few more of them it gets easier to hear
   if (ORDER.slice(0, open).filter((c) => seen[c] && seen[c].due).length > 1) return false;
   const never = !ORDER.some((c) => seen[c] && seen[c].n > seen[c].ok);
   return !x.due && x.ok >= (x.n > x.ok ? 3 : open < 4 || never ? 1 : 2);

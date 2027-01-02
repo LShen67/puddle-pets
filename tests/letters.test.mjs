@@ -70,6 +70,12 @@ test('who knows them gets on fast, who does not stays with a few', () => {
   assert.ok(slow.reduce((a, b) => a + b) / slow.length < 6, slow.join());
 });
 
+test('who finds it hard is not kept with one letter', () => {
+  let worst = 0;
+  for (let s = 1; s < 80; s += 1) { let row = 0; let was = ''; for (const t of play(20, 0.15, dice(s * 54321)).tasks) { row = t.letter === was ? row + 1 : 1; was = t.letter; worst = Math.max(worst, row); } }
+  assert.ok(worst <= 7, `${worst} times the same letter`);
+});
+
 test('a letter that went wrong comes back, and holds up the next one', () => {
   let abc = { open: 5, seen: Object.fromEntries([...'satpi'].map((c) => [c, { n: 2, ok: 2, due: false }])) };
   assert.ok(ready(abc));
