@@ -402,7 +402,7 @@ const check = (name, ok, more) => {
 
     'wrong answers': () => run('wrong answers', PHONE, HOME({ stage: 2, set: { name: 'Sam', less: 0 } }), async (page) => {
       await enter(page);
-      await page.evaluate(() => window.pets.app.round());
+      await page.evaluate(() => { window.pets.app.round(); window.pets.app.going.look = -1; });
       const s = await sum(page, 2);
       const h = (await heard(page)).join(' ');
       const wrong = s.choices.filter((n) => n !== s.total);
@@ -411,7 +411,7 @@ const check = (name, ok, more) => {
       const k = await state(page);
       check('there is a coin all the same', k.coins === 7);
       check('and the sum is marked to come back', k.seen[`${s.a}+${s.b}`].due === true && k.slips === 1);
-      await page.evaluate(() => { window.pets.app.going.look = -1; }); await sum(page, 1); await page.waitForFunction(() => window.pets.app.now.done === 2, null, { timeout: 15000 });
+      await sum(page, 1); await page.waitForFunction(() => window.pets.app.now.done === 2, null, { timeout: 15000 });
       check('two in a row: it gets easier', (await state(page)).stage === 1);
     }),
 
