@@ -1,6 +1,7 @@
 // Puddle Pets: what is remembered. Coins, pets, what was bought, and how the sums are going. No page here.
 
-import { isSum, LESS, STAGES, within, withinLess } from './sums.js';
+import { isSum, LESS, LOOK, STAGES, within, withinLess, withinLook } from './sums.js';
+import { freshAbc, readAbc } from './letters.js';
 
 export const PETS = ['dragon', 'stego', 'piglet', 'puppy', 'kitten', 'bunny', 'dino', 'duckling'];
 export const SHOP = {
@@ -23,6 +24,8 @@ const REST = 30 * 60e3;                  // how long the pet naps, and the pause
 export const fresh = () => ({
   v: 1, coins: 0, stage: 0, run: 0, slips: 0, seen: {}, last: [],
   less: { stage: 0, run: 0, slips: 0 },  // taking away has levels of its own
+  look: { stage: 0, run: 0, slips: 0 },  // and so has the quick look
+  abc: freshAbc(),                       // the letters (letters.js)
   chosen: '', won: 0, pets: [], at: 0, own: [],
   rounds: 0, sums: 0, go: 0, goAt: 0, nap: 0, days: {},
   born: 0,                               // when a grown-up last started all over
@@ -51,6 +54,11 @@ export function read(text) {
   if (whole(less.stage, 0, LESS.length - 1)) s.less.stage = less.stage;
   for (const x of ['run', 'slips']) if (whole(less[x], 0, 1e6)) s.less[x] = less[x];
   s.less.stage = withinLess(s.less.stage, s.set.upto);
+  const look = k.look && typeof k.look === 'object' ? k.look : {};
+  if (whole(look.stage, 0, LOOK.length - 1)) s.look.stage = look.stage;
+  for (const x of ['run', 'slips']) if (whole(look[x], 0, 1e6)) s.look[x] = look[x];
+  s.look.stage = withinLook(s.look.stage, s.set.upto);
+  s.abc = readAbc(k.abc);
   for (const [key, x] of Object.entries(k.seen || {})) {
     if (isSum(key) && x && whole(x.n, 1, 1e6) && whole(x.ok, 0, x.n)) s.seen[key] = { n: x.n, ok: x.ok, due: !!x.due };
   }

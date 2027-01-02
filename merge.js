@@ -58,18 +58,25 @@ export function merge(base, mine, theirs) {
 
   Object.assign(out, either((s) => ({ stage: s.stage, run: s.run, slips: s.slips }), (m, t) => (t.stage > m.stage ? t : m)));
   out.less = either((s) => s.less, (m, t) => (t.stage > m.stage ? t : m));
+  out.look = either((s) => s.look, (m, t) => (t.stage > m.stage ? t : m));
   out.last = either((s) => s.last);
   Object.assign(out, either((s) => ({ go: s.go, goAt: s.goAt }), (m, t) => (t.goAt > m.goAt ? t : m)));
   out.nap = either((s) => s.nap, (m, t) => Math.max(m, t));       // the nap is for the child, so for both; a round that ends on the other device wakes nobody
   if (out.nap > out.goAt) out.go = 0;
 
-  out.seen = {};
-  for (const key of new Set([...Object.keys(theirs.seen), ...Object.keys(mine.seen)])) {
-    const none = { n: 0, ok: 0, due: false };
-    const m = mine.seen[key] || none; const t = theirs.seen[key] || none; const b = (base && base.seen[key]) || none;
-    if (!base) out.seen[key] = m.n >= t.n ? m : t;
-    else out.seen[key] = { n: Math.max(1, m.n + t.n - b.n), ok: Math.max(0, m.ok + t.ok - b.ok), due: m.n === b.n ? t.due : m.due };
-  }
+  const known = (get) => {
+    const all = {};
+    const [mineIs, theirsIs, baseIs] = [get(mine), get(theirs), (base && get(base)) || {}];
+    for (const key of new Set([...Object.keys(theirsIs), ...Object.keys(mineIs)])) {
+      const none = { n: 0, ok: 0, due: false };
+      const m = mineIs[key] || none; const t = theirsIs[key] || none; const b = baseIs[key] || none;
+      if (!base) all[key] = m.n >= t.n ? m : t;
+      else all[key] = { n: Math.max(1, m.n + t.n - b.n), ok: Math.max(0, m.ok + t.ok - b.ok), due: m.n === b.n ? t.due : m.due };
+    }
+    return all;
+  };
+  out.seen = known((s) => s.seen);
+  out.abc = { open: Math.max(mine.abc.open, theirs.abc.open), seen: known((s) => (s.abc ? s.abc.seen : {})) };          // (a base from before there were letters)
   out.days = {};
   for (const d of new Set([...Object.keys(theirs.days), ...Object.keys(mine.days)])) {
     const b = (base && base.days[d]) || 0;

@@ -2,7 +2,7 @@
 
 (Called Puddle Pets at first. The address, the repository and what is kept on a device still go by that name, so that no pet gets lost.)
 
-First sums to ten, for children of about three to five. Friends jump into a muddy puddle, climb into a bus or fly off in a rocket, and the child finds out how many there are now. Every sum wins a coin, and coins buy apples, hats and toys for a pet of their own.
+First sums to ten, and first letters, for children of about three to five. Friends jump into a muddy puddle, climb into a bus or fly off in a rocket, and the child finds out how many there are now. Every sum wins a coin, and coins buy apples, hats and toys for a pet of their own.
 
 It is a web page. It works in Chrome and Safari, can be added to the Home Screen like an app, and then works without the internet. Nobody has to read: everything is said aloud.
 
@@ -45,6 +45,21 @@ When adding to five goes well, two of the five sums in a round are to take away:
 
 At least one is always left. Grown-ups can choose two of five, all, or none.
 
+### A quick look
+
+Once adding to five has begun, one of the five in a round is a quick look. A little theatre opens its curtain for two or three seconds, and closes again. Then the question is where there were more friends, or how many there were. They stand like the dots on a die, or in rows of five, so that they can be seen without counting. Recognising small amounts at a glance is part of the guidance for three and four year-olds (see below).
+
+| Step | Question | Friends | Open for |
+|---|---|---|---|
+| 1 | Where are there more? | up to 5, two more at least | as long as it takes |
+| 2 | Where are there more? | up to 5 | 3 seconds |
+| 3 | How many did you see? | up to 3 | 2 seconds |
+| 4 | How many did you see? | up to 5 | 2 seconds |
+| 5 | Where are there more? | up to 9, two more at least | 3 seconds |
+| 6 | How many did you see? | 4 to 10 | 3 seconds |
+
+A tap on the pet, or on the curtain, shows them once more. After a slip the curtain stays open, and they are counted.
+
 ### Why like this
 
 - The government's guidance for [three and four year-olds](https://www.gov.uk/government/publications/development-matters--2/development-matters) is about amounts up to 5: one number for each thing, the last number tells how many there are, and linking numerals to amounts. Knowing what 10 is made of, and some number bonds to 10, come in Reception. So the sums start small, and ten comes when it is time.
@@ -52,6 +67,19 @@ At least one is always left. Grown-ups can choose two of five, all, or none.
 - The Education Endowment Foundation advises [things to move and pictures of numbers](https://bso.bradford.gov.uk/userfiles/file/!Learning%20Support/EEF_Maths_EY_KS1_Summary_of_Recommendations.pdf) to develop understanding.
 - Small children need [targets of 2 cm by 2 cm](https://www.nngroup.com/articles/children-ux-physical-development/), and tap and drag easily on a touchscreen. Here a tap is always enough.
 - The World Health Organization advises [no more than an hour of sitting in front of a screen](https://www.who.int/news/item/24-04-2019-to-grow-up-healthy-children-need-to-sit-less-and-play-more) a day at three and four, and less is better. So after three rounds (five to ten minutes) the pet falls asleep for half an hour. Grown-ups can change that, or wake it.
+
+## Letters
+
+The block with "a" and "b" at home leads to five letter games, which win coins like the sums. Only the sound of a letter is ever said, never its name.
+
+- **A new letter.** It says its sound. With each tap a picture comes out of it: "sss, sun! sss, sock!"
+- **Which one begins with this sound?** Three pictures, each of them named first.
+- **Which letter makes this sound?** Three letters.
+- **Three letters, one word.** Each is tapped and heard, c, a, t, and then the child finds the picture of the cat.
+
+The letters come in the order s a t p i n m d g o c k e u r h b f l, as in phase two of [Letters and Sounds](https://english.hias.hants.gov.uk/mod/resource/view.php?id=1387), a programme that many schools have used: four of them already make words. The next letter comes when the newest one has been right at the first try, once or twice, and three times after a slip. A letter that went wrong comes back soon. Letters that look or sound much alike (b and d, m and n) are not offered together at first, and c and k never.
+
+Words that begin with the same sound belong to the guidance for [three and four year-olds](https://www.gov.uk/government/publications/development-matters--2/development-matters); saying the sounds for letters and blending them into words comes in Reception. So nothing is hurried here: who only plays "which one begins with this sound?" is doing just the right thing.
 
 ## The pet
 
@@ -62,9 +90,10 @@ At least one is always left. Grown-ups can choose two of five, all, or none.
 
 ## For grown-ups
 
-Hold the small lock for two seconds. The page has four parts:
+Hold the small lock for two seconds. The page has five parts:
 
 - **Progress**: a chart of all 45 sums to ten, and one of the 45 to take away (known well, getting there, still hard), the last seven days, the child's name for the sign on the house, some tips, and "Start all over".
+- **Letters**: the letters met so far, how well each is known, and the words read. Tap a letter to hear its sound.
 - **Sums**: how far they may go, how many are to take away, and nap time.
 - **Voice**: voice, sounds and music on or off, a button to test the sound, and recordings of your own voice (see below).
 - **Sync**: the same pet on two devices (see below). When it needs you, there is a red dot on the lock, and the page opens here.
@@ -102,6 +131,8 @@ Every device has its own full copy and works without the internet. A few seconds
 
 The sentences are recordings made with [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M), a speech model under the Apache 2.0 licence, in its British voice "Emma". `tools/lines.mjs` holds the texts and `tools/voice.py` makes the recordings: several takes of each, until a recogniser writes down exactly what was meant. If they can't be loaded, the device's own voice speaks.
 
+A speech model is made for sentences. A word said alone often comes out wrong, so the words of the letter games are said after "Listen carefully now", and cut out. And it adds a small "uh" to most single sounds ("suh" for "sss"), which is just what a child who learns to read must not hear. So the 18 sounds in `tools/letters/` were cut from words and sounds in such sentences: for s, f, h, t, p and k only the part without voice, for m and n only the hum. Hundreds of candidates went through a [recogniser for single sounds](https://huggingface.co/facebook/wav2vec2-lv-60-espeak-cv-ft), and the clearest one was kept. In b, d and g a very short vowel cannot be avoided.
+
 ## How it works
 
 Plain JavaScript modules, no build step.
@@ -112,7 +143,12 @@ A new version comes by itself: the app asks for it when it is opened, and every 
 |---|---|
 | `sums.js` | Which sum comes next, and when it gets harder or easier |
 | `state.js` | Coins, pets, prices, naps, and what is kept |
+| `letters.js` | Which letter comes next, which words go with it, and what is asked |
+| `game.js` | What all games share: the bar, the question with its cards, the helping hand, the tune, the coin |
 | `play.js` | One sum: the four places, the question, the shows |
+| `look.js` | A quick look: the little theatre |
+| `phonics.js` | The four letter games |
+| `words.js` | The pictures for the letter games |
 | `home.js` | The cover, choosing a pet, its home, the bath, the shop, paying, the party |
 | `grown.js` | The page for grown-ups |
 | `voices.js`, `share.js` | The family's own voices: recording and keeping them, and sharing them between devices |

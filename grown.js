@@ -4,7 +4,8 @@ import { make } from './stage.js';
 import { ICON } from './props.js';
 import { asleep, fresh, wakeUp } from './state.js';
 import { LESS, within, withinLess } from './sums.js';
-import { APPLE, hearOwn, newOwn, setOwn, tryOut } from './audio.js';
+import { APPLE, hearIt, hearOwn, newOwn, setOwn, tryOut } from './audio.js';
+import { ORDER, soundOf, SPELL, WORDS } from './letters.js';
 import { keyPage } from './sync.js';
 import { newName } from './share.js';
 import { add, kept, MOST, record, remove, removeAll } from './voices.js';
@@ -36,8 +37,8 @@ export function lock(open, bad = false) {
 /** How well a sum is known: 0 not met, 1 hard, 2 getting there, 3 knows it */
 export const level = (x) => (!x ? 0 : x.due ? 1 : x.ok >= 2 && x.ok / x.n >= 0.6 ? 3 : 2);
 
-const PARTS = ['progress', 'sums', 'voice', 'sync'];
-/** One of the four parts of the page. */
+const PARTS = ['progress', 'letters', 'sums', 'voice', 'sync'];
+/** One of the five parts of the page. */
 function part(which) {
   for (const p of PARTS) { $(`g-part-${p}`).hidden = p !== which; $(`g-tab-${p}`).setAttribute('aria-selected', String(p === which)); $(`g-tab-${p}`).tabIndex = p === which ? 0 : -1; }
   $('grown').scrollTop = 0;
@@ -77,6 +78,10 @@ export function grownUps(app, invited = '') {
     }
     $('g-chart').innerHTML = cells;
     $('g-chart').setAttribute('aria-label', `${knows} of 45 sums are known well`);
+    const { open, seen } = s.abc;
+    const read = SPELL.filter((w) => seen[w] && seen[w].ok);
+    $('g-abc').textContent = open ? `${open} of ${ORDER.length} letters met.${read.length ? ` Words read: ${read.join(', ')}.` : ''}` : 'Not begun yet. Tap the purple button with the letter blocks at home.';
+    $('g-letters').innerHTML = ORDER.map((c, i) => `<button type="button" class="k${i >= open ? 0 : seen[c] ? level(seen[c]) : 2}" data-l="${c}" aria-label="Hear ${c}">${c}</button>`).join('');
     const days = Array.from({ length: 7 }, (_, i) => { const t = new Date(); t.setDate(t.getDate() - 6 + i); return [t.toLocaleDateString('en-GB', { weekday: 'short' }), s.days[`${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`] || 0]; });
     const most = Math.max(10, ...days.map((x) => x[1]));
     $('g-days').innerHTML = days.map(([name, n]) => `<span><b>${n || ''}</b><i style="height:${Math.round((n / most) * 54)}px"></i>${name}</span>`).join('');
@@ -89,7 +94,7 @@ export function grownUps(app, invited = '') {
     d.dataset.ready = '1';
     PARTS.forEach((p, i) => {
       $(`g-tab-${p}`).addEventListener('click', () => part(p));
-      $(`g-tab-${p}`).addEventListener('keydown', (ev) => { const step = { ArrowRight: 1, ArrowLeft: 3 }[ev.key]; if (!step) return; const to = PARTS[(i + step) % 4]; part(to); $(`g-tab-${to}`).focus(); });
+      $(`g-tab-${p}`).addEventListener('keydown', (ev) => { const step = { ArrowRight: 1, ArrowLeft: PARTS.length - 1 }[ev.key]; if (!step) return; const to = PARTS[(i + step) % PARTS.length]; part(to); $(`g-tab-${to}`).focus(); });
     });
     $('g-name').addEventListener('input', () => { app.state.set.name = $('g-name').value.trim(); app.save(); });
     d.addEventListener('change', (ev) => {
@@ -106,6 +111,7 @@ export function grownUps(app, invited = '') {
       const keep = d.scrollTop; draw(); d.scrollTop = keep;
     });
     for (const [id, on] of [['g-plus', false], ['g-minus', true]]) $(id).addEventListener('click', () => { minus = on; const at = d.scrollTop; draw(); d.scrollTop = at; });
+    $('g-letters').addEventListener('click', (ev) => { const c = ev.target.dataset.l; if (c) hearIt(`l.${soundOf(c)}`, `l.${soundOf(c)}`, `w.${WORDS[c][0]}`); });
     $('g-wake').addEventListener('click', () => { wakeUp(app.state); app.save(); draw(); });
     $('g-reset').addEventListener('click', () => {
       if (!sure) { sure = Date.now(); $('g-reset').textContent = `Really? Pets, coins, the name and all settings go${app.sync.isOn() ? ', on every device' : ''}${takes.length ? `, and your ${takes.length === 1 ? 'recording' : 'recordings'}${takes.some((v) => app.share.known(v.name)) ? '' : ' on this one'}` : ''}. Tap again`; return; }

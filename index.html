@@ -22,7 +22,7 @@
   <form method="dialog">
     <div class="head">
       <header><h2 id="g-title">For grown-ups</h2><button class="closer" aria-label="Close">×</button></header>
-      <div class="parts" role="tablist" aria-label="Parts of this page"><button type="button" role="tab" id="g-tab-progress" aria-controls="g-part-progress">Progress</button><button type="button" role="tab" id="g-tab-sums" aria-controls="g-part-sums">Sums</button><button type="button" role="tab" id="g-tab-voice" aria-controls="g-part-voice">Voice</button><button type="button" role="tab" id="g-tab-sync" aria-controls="g-part-sync">Sync</button></div>
+      <div class="parts" role="tablist" aria-label="Parts of this page"><button type="button" role="tab" id="g-tab-progress" aria-controls="g-part-progress">Progress</button><button type="button" role="tab" id="g-tab-letters" aria-controls="g-part-letters">Letters</button><button type="button" role="tab" id="g-tab-sums" aria-controls="g-part-sums">Sums</button><button type="button" role="tab" id="g-tab-voice" aria-controls="g-part-voice">Voice</button><button type="button" role="tab" id="g-tab-sync" aria-controls="g-part-sync">Sync</button></div>
     </div>
 
     <div class="part" id="g-part-progress" role="tabpanel" aria-labelledby="g-tab-progress">
@@ -52,6 +52,26 @@
       </details>
 
       <section><button type="button" id="g-reset">Start all over</button></section>
+    </div>
+
+    <div class="part" id="g-part-letters" role="tabpanel" aria-labelledby="g-tab-letters">
+      <section>
+        <h3>Letters</h3>
+        <p id="g-abc"></p>
+        <div id="g-letters"></div>
+        <p class="key"><span><i class="k3"></i>knows it</span> <span><i class="k2"></i>getting there</span> <span><i class="k1"></i>still hard</span> <span><i class="k0"></i>not met yet</span></p>
+        <p class="note">Tap a letter to hear its sound. Say the sound at home as well, not the name of the letter: "sss", not "ess", and "mmm", not "muh".</p>
+      </section>
+
+      <details>
+        <summary>What happens there</summary>
+        <ul>
+          <li>The purple button at home leads to five letter games. They win coins like the sums.</li>
+          <li>A new letter comes when the newest one goes well. They come in the order many schools use: s, a, t, p, i, n …</li>
+          <li>Hearing with which sound a word begins is right for a three-year-old. Reading whole words belongs to Reception, so there is no hurry.</li>
+          <li>A game for the way home: "I spy with my little eye, something beginning with sss."</li>
+        </ul>
+      </details>
     </div>
 
     <div class="part" id="g-part-sums" role="tabpanel" aria-labelledby="g-tab-sums">

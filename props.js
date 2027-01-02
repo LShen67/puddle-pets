@@ -70,6 +70,7 @@ export const ICON = {
   hand: plain(100, 120, path('M40 62 V16 Q40 6 49 6 Q58 6 58 16 V46 L74 50 Q88 54 88 68 V84 Q88 112 60 114 Q42 114 34 98 L16 70 Q12 60 20 56 Q28 53 34 62 L40 70 Z', '#FFE0C2', 'stroke="#2B2350" stroke-width="5" stroke-linejoin="round"') + line('M58 48 V62 M68 50 V64 M78 54 V66', '#2B2350', 4)),
   moon: plain(100, 100, path('M62 10 Q28 14 24 50 Q26 86 64 90 Q84 90 92 74 Q62 78 54 52 Q50 26 62 10 Z', '#FFE89A')),
   more: plain(100, 100, line('M42 24 L68 50 L42 76', '#fff', 15)),
+  abc: plain(100, 100, `<g transform="rotate(-7 32 62)">${path('M14 40 H50 Q56 40 56 46 V80 Q56 86 50 86 H14 Q8 86 8 80 V46 Q8 40 14 40 Z', '#FFF6DF')}${ell(28, 67, 9.5, 9.5, 'none', 'stroke="#F4604E" stroke-width="6.5"')}${line('M38.5 56 V77', '#F4604E', 6.5)}</g><g transform="rotate(8 68 34)">${path('M50 12 H84 Q90 12 90 18 V52 Q90 58 84 58 H50 Q44 58 44 52 V18 Q44 12 50 12 Z', '#FFF6DF')}${ell(69, 39, 9, 9, 'none', 'stroke="#2C86C4" stroke-width="6.5"')}${line('M60 20 V48', '#2C86C4', 6.5)}</g>`),
   tick: plain(100, 100, line('M22 54 L42 74 L80 30', '#fff', 16)),
 };
 

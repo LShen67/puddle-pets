@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { STAGES, LESS, choicesFor, isSum, keyOf, learn, mixed, nextLess, nextSum, within, withinLess } from '../sums.js';
+import { STAGES, LESS, choicesFor, isSum, keyOf, learn, mixed, nextLess, nextSum, within, withinLess, LOOK, learnLook, nextLook, withinLook } from '../sums.js';
 
 // chance that is the same each time
 const dice = (seed) => () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
@@ -128,4 +128,24 @@ test('five and two, and five less two, are two different things', () => {
 test('two of five are to take away, never the first; or all, or none', () => {
   const rnd = dice(8); const at = [0, 0, 0, 0, 0]; for (let i = 0; i < 400; i += 1) { const m = mixed(2, rnd); assert.equal(m.filter(Boolean).length, 2); m.forEach((x, k) => { at[k] += x ? 1 : 0; }); } assert.equal(at[0], 0); assert.ok(at.slice(1).every((n) => n > 150 && n < 250), at.join());
   assert.deepEqual(mixed(0), Array(5).fill(false)); assert.deepEqual(mixed(5), Array(5).fill(true));
+});
+
+test('a quick look: one side has clearly more, or the number is on a card; and never the same twice', () => {
+  for (const [stage, s] of LOOK.entries()) {
+    let was = null;
+    for (let i = 0; i < 400; i += 1) {
+      const x = nextLook(stage, was);
+      assert.ok(x.a >= 1 && x.a <= s.top && x.b <= s.top);
+      if (s.more) { assert.ok(Math.abs(x.a - x.b) >= s.gap); assert.equal(x.total, Math.max(x.a, x.b)); assert.deepEqual(x.choices, [x.a, x.b]); } else { assert.equal(x.total, x.a); assert.ok(x.choices.includes(x.total) && new Set(x.choices).size === 3); }
+      assert.ok(!was || was.a !== x.a || was.b !== x.b);
+      was = x;
+    }
+  }
+  let look = { stage: 0, run: 0, slips: 0 };
+  for (let i = 0; i < 40; i += 1) look = learnLook(look, true);
+  assert.equal(look.stage, LOOK.length - 1);
+  assert.equal(learnLook(look, true, 5).stage, 3, 'never more than five, when a grown-up wants it so');
+  assert.equal(learnLook(learnLook(look, false), false).stage, LOOK.length - 2);
+  assert.equal(learnLook(look, null).stage, LOOK.length - 1);
+  assert.equal(withinLook(9, 'grow'), 5);
 });

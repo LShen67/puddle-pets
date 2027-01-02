@@ -62,9 +62,19 @@ def stray(x, p):
     return before or after
 
 
+def last_word(x):
+    """What comes after the longest pause, and how long that pause is."""
+    e = np.sqrt(np.convolve(x ** 2, np.ones(240) / 240, 'same')); w = np.where(e > e.max() * 10 ** (-34 / 20))[0]; k = int(np.argmax(np.diff(w)))
+    return x[max(0, w[k + 1] - 480):], (w[k + 1] - w[k]) / RATE
+
+
 def plain(s):
     s = re.sub(r"[^a-z0-9 ]", ' ', s.lower().replace("'", '')); s = ' '.join(WORDS.get(int(w), w) if w.isdigit() else w for w in s.split())
-    return ' '.join({'for': 'four', 'make': 'makes', 'leave': 'leaves', 'want': 'wants', 'shhh': 'shh'}.get(w, w) for w in s.split())
+    return ' '.join({'for': 'four', 'make': 'makes', 'leave': 'leaves', 'want': 'wants', 'shhh': 'shh', 'son': 'sun', 'knot': 'nut'}.get(w, w) for w in s.split())
+
+
+def mp3(wav):
+    return subprocess.run(['ffmpeg', '-v', 'error', '-i', wav, '-ac', '1', '-c:a', 'libmp3lame', '-b:a', '40k', '-map_metadata', '-1', '-id3v2_version', '0', '-f', 'mp3', '-'], capture_output=True, check=True).stdout
 
 
 def main(folder, only):
@@ -76,19 +86,24 @@ def main(folder, only):
         whole = open(os.path.join(ROOT, 'voice.bin'), 'rb').read(); old = {i: (whole[a:a + n], ms) for i, (a, n, ms) in json.load(open(os.path.join(ROOT, 'index.json'))).items()}
     for i, line in lines.items():
         if only and i not in only and i in old: clips[i] = old[i]; continue
+        letter = os.path.join(ROOT, '..', 'tools', 'letters', i[2:] + '.wav')
+        if i.startswith('l.') and os.path.exists(letter): clips[i] = (mp3(letter), round(len(sf.read(letter)[0]) / RATE * 1000)); continue
+        # A word that is said alone often comes out wrong ("sun" as "Sunday"). In a sentence it is right: so it is said there, and cut out
+        if i.startswith('w.'): line = {**line, 't': f"Listen carefully now. {line['t']}"}
         dice, best, p = random.Random(i), None, phonemes(line['t'], known); pet = line['v'] == 'p'; pace = .8 if pet else .96 if re.match(r'^(n|is)\d+$', i) else .88
-        for k in range(24):
+        for k in range(12 if i.startswith('w.') else 24):
             speed = pace * (1 if k < 2 else dice.choice([.92, 1, 1.05, 1.1, 1.16, 1.22])); pads = 2 if k == 0 else dice.choice([1, 2, 3]); style = None if k < 2 else dice.choice([None, None, 45, 80, 120, 180, 240])
             ids = [known[c] for c in (re.sub(r'!$', '.', p) if k % 3 == 1 else p)]
             x = net.run(None, {'input_ids': np.array([[0] * pads + ids + [0] * pads], np.int64), 'style': emma[style or len(ids)], 'speed': np.array([speed], np.float32)})[0].reshape(-1)
             if pet: x = resample_poly(x, 100, 121)          # the pet speaks a little higher
-            x = level(trim(x)); got = hear(x); bad = stray(x, p); score = difflib.SequenceMatcher(None, plain(line['t']), got).ratio() - .5 * bad
+            x = level(trim(x)); got = hear(x); bad = stray(x, p)
+            if i.startswith('w.'): x, pause = last_word(x); x = level(trim(x)); bad = pause < .1 or not .2 < len(x) / RATE < 1.2
+            score = difflib.SequenceMatcher(None, plain(line['t']), got).ratio() - .5 * bad
             if best is None or score > best[0]: best = (score, x, got)
             if score > .99: break
         with tempfile.TemporaryDirectory() as d:
             wav = os.path.join(d, 'x.wav'); sf.write(wav, best[1], RATE)
-            mp3 = subprocess.run(['ffmpeg', '-v', 'error', '-i', wav, '-ac', '1', '-c:a', 'libmp3lame', '-b:a', '40k', '-map_metadata', '-1', '-id3v2_version', '0', '-f', 'mp3', '-'], capture_output=True, check=True).stdout
-        clips[i] = (mp3, round(len(best[1]) / RATE * 1000)); print(f'{best[0]:.2f}', i, '|', line['t'], '|', best[2], flush=True)
+            clips[i] = (mp3(wav), round(len(best[1]) / RATE * 1000)); print(f'{best[0]:.2f}', i, '|', line['t'], '|', best[2], flush=True)
     index, at = {}, 0
     for i, (b, ms) in clips.items(): index[i] = [at, len(b), ms]; at += len(b)
     open(os.path.join(ROOT, 'voice.bin'), 'wb').write(b''.join(b for b, _ in clips.values())); json.dump(index, open(os.path.join(ROOT, 'index.json'), 'w'), separators=(',', ':'))

@@ -2,10 +2,11 @@
 // adding with a finger: each friend that is tapped goes in, and is counted aloud. Taking away is told the other way round:
 // all are there, some want to leave, and each one that is tapped goes. How many are left?
 
-import { Scene, animate, bounce, burst, confetti, fly, make, mudOnScreen, nobody, onTap, popIn, still, takes, wobble } from './stage.js';
-import { cheerLasts, counted, family, lasts, play, say, soon } from './audio.js';
+import { animate, bounce, burst, fly, make, mudOnScreen, nobody, onTap, popIn, still, takes, wobble } from './stage.js';
+import { Game, numberCard } from './game.js';
+import { counted, lasts, play, say, soon } from './audio.js';
 import { animal, ANIMALS } from './animals.js';
-import { apple, coin, ICON, star } from './props.js';
+import { apple, star } from './props.js';
 import { canopy, flame, GOAL, PLACE, trunk } from './scenes.js';
 import { LESS, STAGES } from './sums.js';
 
@@ -74,19 +75,16 @@ export function plan(theme, W, H) {
   return { W, H, upright, narrow, bar, area, cards, goal, crowds, most: short * (narrow ? 0.34 : upright ? 0.33 : 0.24) };
 }
 
-export class Sum {
+export class Sum extends Game {
   /**
    * sum: { a, b, total, choices, less: is it to take away? }, stage: one of STAGES, or of LESS.
    * pal: the pet that comes along, as a picture of its head. done: how many of the five coins there are already.
    */
   constructor(host, { theme, sum, stage, pal, kind, done, first, home }) {
-    Object.assign(this, { theme, sum, pal, kind, done, first });
+    super({ cls: `sum.${theme}.sky-${SKY[theme]}`, back: PLACE[theme](), pal, done, home });
+    Object.assign(this, { theme, sum, kind, first });
     this.t = THEMES[theme];
     this.help = (sum.less ? LESS : STAGES)[stage];
-    this.el = make(`div.scene.sum.${theme}.sky-${SKY[theme]}`);
-    this.scene = new Scene(this.el);
-    this.el.innerHTML = PLACE[theme]();
-    this.field = make('div.field');
     this.goal = make('div.goal', {}, GOAL[theme].draw().replace('<svg ', '<svg preserveAspectRatio="none" '));
     this.count = 0;
     this.seats = [];
@@ -99,26 +97,7 @@ export class Sum {
     if (theme === 'rocket') this.goal.append(make('div.pilot', {}, pal.head), make('div.fire', {}, flame()));
     if (theme === 'bus') this.field.prepend(make('div.kerb'));
     if (theme === 'bus') this.goal.append(this.sign = make('b.sign', {}, ''));
-    this.cards = make('div.cards');
-    this.home = make('button.round.small.home', { 'aria-label': 'Home' }, ICON.home);
-    // Small hands touch it by accident, and then the sum would be gone: the first tap only makes it big, the second one leaves.
-    onTap(this.home, () => {
-      play('tap');
-      if (this.home.classList.contains('sure')) { home(); return; }
-      this.home.classList.add('sure');
-      wobble(this.home);
-      this.scene.run(async () => { await this.scene.wait(3000); this.home.classList.remove('sure'); });
-    });
-    this.slots = make('div.slots', { 'aria-hidden': 'true' }, Array.from({ length: 5 }, (_, i) => make(`i${i < done ? '.got' : ''}`, {}, i < done ? coin() : '')));
-    this.palButton = make('button.pal', { 'aria-label': 'Say it again' }, `${pal.head}<span class="again">${ICON.sound}</span>`);
-    onTap(this.palButton, () => { bounce(this.palButton); if (this.again) this.again(); });
-    this.field.append(this.cards, make('div.bar', {}, [this.home, this.slots, this.palButton]));
-    this.el.append(this.field);
-    host.append(this.el);
-    const fit = () => this.place();
-    window.addEventListener('resize', fit);
-    this.scene.atEnd(() => { window.removeEventListener('resize', fit); this.el.remove(); });
-    this.place();
+    this.enter(host);
   }
 
   place() {
@@ -285,17 +264,6 @@ export class Sum {
     bounce(seat.firstElementChild, 340);
   }
 
-  /** A hand that shows what to tap. */
-  point(el) {
-    if (this.hand) { this.hand.remove(); this.hand = null; }
-    if (!el || !el.isConnected) return;
-    const r = el.getBoundingClientRect();
-    const f = this.field.getBoundingClientRect();
-    const s = Math.max(44, Math.min(84, r.width * 0.75));
-    this.hand = make('i.hand', { style: `width:${s}px;left:${Math.min(r.left - f.left + r.width * 0.45, f.width - s)}px;top:${Math.min(r.top - f.top + r.height * 0.5, f.height - s * 1.2)}px` }, ICON.hand);
-    this.field.append(this.hand);
-  }
-
   /** During the question: each one that is tapped is counted again. */
   recount(el) {
     if (this.letGo) { this.letGo(el); return; }          // not the question yet: this one leaves
@@ -352,8 +320,7 @@ export class Sum {
     let solved;
     const right = new Promise((ok) => { solved = ok; });
     const cards = choices.map((n, i) => {
-      const dots = Array.from({ length: n > 5 ? 10 : 5 }, (_, k) => (k < n ? '<i></i>' : '<i class="empty"></i>')).join('');
-      const el = make('button.card', { 'aria-label': String(n), 'data-n': n }, `<b>${n}</b><span class="dots">${dots}</span>`);
+      const el = numberCard(n);
       // (while they are counted after a slip, whoever knows it now need not wait for the end)
       onTap(el, () => { if (!over && !el.classList.contains('no') && (!this.busy || (this.open && n === total))) tapped(el, n); });
       popIn(el, 120 + i * 130);
@@ -609,41 +576,10 @@ export class Sum {
     if (this.sign) this.sign.textContent = total;
     await scene.wait(long * (less ? 0.33 : 0.43) + 150);
     for (const s of this.seats) s.classList.remove('told');
-    // the tune comes when the sentence is over, and everybody dances to it, one after the other
-    confetti(scene, 26);
-    if (play('cheer', this.done)) {
-      const long = cheerLasts(this.done);
-      const dance = (...list) => { if (!still()) for (const el of list) bounce(el, 300); };            // with less movement they only listen
-      dance(fact);
-      for (let at = 0, i = 0; at < long - 500; at += 130, i += 1) { dance(this.seats[i % this.seats.length].firstElementChild); await scene.wait(130); }
-      dance(...this.seats.map((s) => s.firstElementChild));
-      await scene.wait(450);
-    }
-    // and sometimes somebody of the family says "Well done!"; after the fifth sum always
-    const voice = family(this.done === 4);
-    if (voice) { bounce(fact); await scene.say(voice); await scene.wait(150); }
+    await this.dance(fact, this.seats.map((s) => s.firstElementChild));          // the tune comes when the sentence is over
     await this[this.theme]();
-    await this.reward(tellCoin);
-  }
-
-  /** The coin flies up to its place. */
-  async reward(tell) {
-    const { scene } = this;
-    const slot = this.slots.children[Math.min(4, this.done)];
     const { area, goal } = this.plan;
-    const s = Math.min(150, area.w * 0.3, area.h * 0.34);
-    const c = make('i.coinfly', { style: `width:${s}px;left:${goal.x + goal.w / 2 - s / 2}px;top:${area.y + area.h / 2 - s / 2}px` }, coin());
-    this.field.append(c);
-    play('coin', this.done + 1);
-    if (tell) say('coin');
-    await scene.wait(animate(c, [{ transform: 'scale(0) rotate(-90deg)' }, { transform: 'scale(1.15) rotate(8deg)', offset: 0.6 }, { transform: 'scale(1) rotate(0)' }], 420, { ease: 'out' }));
-    await scene.wait(tell ? 900 : 220);
-    await scene.wait(fly(c, slot, { high: 0.1, ms: 560, turn: 360 }));
-    c.remove();
-    slot.classList.add('got');
-    slot.innerHTML = coin();
-    play('clink', this.done);
-    bounce(slot);
+    await this.reward(tellCoin, { x: goal.x + goal.w / 2, y: area.y + area.h / 2, w: area.w, h: area.h });
   }
 
   // ---- four little shows ----
@@ -704,6 +640,4 @@ export class Sum {
     await scene.wait(animate(this.goal, [{ transform: 'translateY(0)' }, { transform: 'translateY(3%)', offset: 0.16 }, { transform: `translateY(-${p.H * 1.35}px)` }], 1750, { ease: 'cubic-bezier(.7,0,.9,.6)', fill: 'forwards' }));
     await scene.wait(250);
   }
-
-  end() { this.scene.end(); }
 }

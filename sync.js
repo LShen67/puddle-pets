@@ -26,12 +26,20 @@ export const keyPage = (store) => `https://github.com/settings/personal-access-t
 /** From what was pasted: the key, or a link with the key in it. -> '' when it is neither */
 export function keyIn(text) { let t = String(text || '').trim().replace(/^.*#sync=/, ''); try { t = decodeURIComponent(t); } catch (err) { /* as it is */ } return /^(github_pat_|gh[a-z]_)\w{20,}$/.test(t) ? t : ''; }
 
-// An older version knows nothing of taking away, and leaves it out when it writes. But it passes on what the devices have noted
-// under "by". So a copy travels there as well, under a name that no device has.
+// An older version knows nothing of taking away, or of letters, and leaves them out when it writes. But it passes on what the
+// devices have noted under "by". So a copy of each travels there as well, under a name that no device has. (Two names: a version
+// that knows taking away writes that copy anew, and would leave the letters out of it.)
 const MINUS = '-';
+const ABC = 'abc';
+const abcOf = (s) => ({ born: s.born, look: s.look, abc: s.abc });
 const minusOf = (s) => ({ born: s.born, less: s.less, set: { less: s.set.less }, seen: Object.fromEntries(Object.entries(s.seen).filter(([key]) => key.includes('-'))) });
 /** What an older version left out is as it was: in that copy, or else when we last agreed. Unless somebody has started all over since. */
-function filled(state, by, base) {
+function filled(state, by, base) { return withAbc(withLess(state, by, base), by, base); }
+function withAbc(state, by, base) {
+  const was = (by && by[ABC]) || (base && base.abc ? abcOf(base) : null);
+  return state.abc || !was || !was.abc || (state.born || 0) !== (was.born || 0) ? state : { ...state, look: was.look, abc: was.abc };
+}
+function withLess(state, by, base) {
   const was = (by && by[MINUS]) || (base && base.less ? minusOf(base) : null);
   if (state.less || !was || !was.less || !was.seen || (state.born || 0) !== (was.born || 0)) return state;
   return { ...state, less: was.less, set: { ...state.set, less: was.set && was.set.less }, seen: { ...was.seen, ...state.seen } };
@@ -122,7 +130,7 @@ export function createSync(host) {
       const was = st.tried[st.tried.length - 1];
       if (!was || textOf(was.mine) !== textOf(part)) { st.seq = (st.seq || 0) + 1; st.tried = [...st.tried, { seq: st.seq, mine: part }].slice(-6); }        // (the same once more keeps its number)
       keep(st);
-      const body = JSON.stringify({ app: 'puddle-pets', v: 1, n, by: { ...(there ? there.by : {}), [st.dev]: st.seq, [MINUS]: minusOf(shared) }, state: shared }, null, 1);
+      const body = JSON.stringify({ app: 'puddle-pets', v: 1, n, by: { ...(there ? there.by : {}), [st.dev]: st.seq, [MINUS]: minusOf(shared), [ABC]: abcOf(shared) }, state: shared }, null, 1);
       if (Math.abs(Date.now() - checked) > PRIVATE) await checkStore(st.key);          // somebody may have made it public meanwhile
       // Even a refusal does not say that it has not arrived: when a line breaks, browsers send it again by themselves, and the second one is refused.
       await call(st.key, `/contents/${FILE}`, { method: 'PUT', keepalive: host.hidden(), headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ message: 'Sync', content: base64(body), ...(there ? { sha: there.sha } : {}) }) });

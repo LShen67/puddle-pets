@@ -155,7 +155,7 @@ export class Who extends Screen {
 // ---- where things stand at home: middle of the foot, and how wide; parts of the width, the height and the shorter side ----
 const SPOT = {
   upright: { tent: [0.135, 0.668, 0.27], slide: [0.855, 0.668, 0.27], flowers: [0.105, 0.752, 0.19], pinwheel: [0.89, 0.755, 0.2], kite: [0.15, 0.3, 0.22], ball: [0.185, 0.79, 0.15], drum: [0.825, 0.792, 0.16], teddy: [0.3, 0.772, 0.16] },
-  wide: { tent: [0.2, 0.77, 0.34], slide: [0.8, 0.77, 0.34], flowers: [0.31, 0.84, 0.17], pinwheel: [0.69, 0.84, 0.19], kite: [0.17, 0.33, 0.22], ball: [0.335, 0.94, 0.15], drum: [0.665, 0.94, 0.16], teddy: [0.395, 0.9, 0.16] },
+  wide: { tent: [0.2, 0.77, 0.34], slide: [0.8, 0.77, 0.34], flowers: [0.31, 0.84, 0.17], pinwheel: [0.69, 0.84, 0.19], kite: [0.17, 0.33, 0.22], ball: [0.378, 0.95, 0.15], drum: [0.655, 0.95, 0.16], teddy: [0.742, 0.91, 0.16] },
 };
 const MUD = [[30, 30, 24], [64, 22, 20], [76, 42, 17], [20, 50, 16], [40, 72, 24], [66, 74, 20], [52, 54, 15]];   // on the pet: left, top, width in %
 
@@ -265,8 +265,10 @@ export class Home extends Screen {
     const shop = make('button.round.shopping', { 'aria-label': 'Shop' }, ICON.basket);
     onTap(go, () => { if (this.leaving) return; this.leaving = true; play('pop'); bounce(go); scene.run(async () => { await scene.wait(220); app.round(); }); });
     onTap(shop, () => { if (this.leaving) return; this.leaving = true; play('pop'); bounce(shop); scene.run(async () => { await scene.wait(220); app.shop(); }); });
+    const letters = make('button.round.abcs', { 'aria-label': 'Letters' }, ICON.abc);
+    onTap(letters, () => { if (this.leaving) return; this.leaving = true; play('pop'); bounce(letters); scene.run(async () => { await scene.wait(220); app.letters(); }); });
     this.go = go;
-    this.field.append(make('div.doors', {}, [go, shop]));
+    this.field.append(make('div.doors', {}, [go, letters, shop]));
     if (s.pets.length > 1) {
       const row = make('div.others');
       s.pets.forEach((p, i) => {
@@ -632,14 +634,14 @@ async function pour(screen, n, into, each) {
 }
 
 export class Party extends Screen {
-  /** n: coins of this round; first: the pet has just been won */
-  constructor(host, app, { n, first }) {
+  /** n: coins of this round; first: the pet has just been won; letters: it was a round of letter games */
+  constructor(host, app, { n, first, letters = false }) {
     super(host, 'party.sky-day', homePlace(false, app.state.set.name));
     const { scene } = this;
     const s = app.state;
     confetti(scene, 60);
     play('hooray');
-    soon('mine', 'gift', 'bank', 'five', 'full');
+    soon('mine', 'gift', 'bank', letters ? 'abc.five' : 'five', 'full');
     if (first) {
       const pet = petOf(s);
       const crib = make('div.cribbed', {}, `<div class="sit">${petPicture(pet)}</div><div class="front">${basket()}</div>`);
@@ -676,7 +678,7 @@ export class Party extends Screen {
     popIn(box, 300);
     this.place();
     scene.run(async () => {
-      await scene.say('five');
+      await scene.say(letters ? 'abc.five' : 'five');
       if (n) {
         say('bank');
         await pour(this, n, () => box.firstElementChild, (k) => { box.querySelector('b').textContent = was + k; bounce(box.firstElementChild); });

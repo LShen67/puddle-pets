@@ -3,10 +3,13 @@
 import { APPLE, load, mood, newOwn, play, setOwn, settings, sleep, wake, withMusic } from './audio.js';
 import { Home, Party, Pay, petPicture, Shop, Title, Who } from './home.js';
 import { grownUps, lock } from './grown.js';
+import { Look } from './look.js';
+import { Letters } from './phonics.js';
 import { Sum, THEMES } from './play.js';
 import { asleep, bringHome, buy, canBuy, count, earn, friendsOf, owns, petOf, read, ROUND, roundDone } from './state.js';
 import { nobody, opens, still } from './stage.js';
-import { keyOf, learn, mixed, nextLess, nextSum } from './sums.js';
+import { learnAbc, nextAbc } from './letters.js';
+import { keyOf, learn, learnLook, mixed, nextLess, nextLook, nextSum } from './sums.js';
 import { createSync, keyIn, storeOf } from './sync.js';
 import { createShare } from './share.js';
 import { call, drop, kept as voices, take } from './voices.js';
@@ -20,7 +23,8 @@ const app = {
   state: read(kept),
   shelf: 'food',
   now: null,                             // the screen that is up
-  going: null,                           // the round of five sums that has begun: { themes, k, coins, sum }
+  going: null,                           // the round of five sums that has begun: { themes, k, coins, sum, look: which one is a quick look }
+  spelling: null,                        // the round of five letter games that has begun: { k, coins, had, task }
 
   /** -> was it kept? */
   save() { const done = app.keep(); sync.changed(); return done; },
@@ -68,54 +72,111 @@ const app = {
       if (!s.sums) four.sort((a, b) => (b === 'puddle') - (a === 'puddle'));
       const fifth = four[Math.floor(Math.random() * 3)];
       app.going = { themes: [...four, fifth], less: app.mixed(), k: petOf(s) ? 0 : s.won, coins: 0, sum: null };
+      app.going.look = app.looks();
     }
     app.sum();
   },
+  /** Which of the five is a quick look: one of those that are to add, once adding to five has begun. -1: none */
+  looks() {
+    const s = app.state;
+    const free = [1, 2, 3, 4].filter((i) => !app.going.less[i]);
+    return petOf(s) && s.stage && free.length ? free[Math.floor(Math.random() * free.length)] : -1;
+  },
+  /** The pet comes along: its head for the bar, and all of it */
+  pal() { const pet = petOf(app.state) || { kind: friendsOf(app.state), wear: {} }; return { head: petPicture(pet, { crop: 'head' }), body: petPicture(pet) }; },
 
   sum() {
     const s = app.state;
     const g = app.going;
+    if (g.k === g.look) { app.glance(); return; }
     const theme = g.themes[g.k];
     if (!g.sum) g.sum = (g.less && g.less[g.k] ? nextLess : nextSum)(s, s.last);
     const { sum } = g;
     const kind = friendsOf(s);
-    const pet = petOf(s) || { kind, wear: {} };
-    app.show(() => new Sum(host, { theme, sum, stage: sum.less ? s.less.stage : s.stage, kind, done: g.k, first: !s.sums || (!!sum.less && !Object.keys(s.seen).some((x) => x.includes('-'))), pal: { head: petPicture(pet, { crop: 'head' }), body: petPicture(pet) }, home: () => (petOf(s) ? app.home(false) : app.title()) }));
+    app.show(() => new Sum(host, { theme, sum, stage: sum.less ? s.less.stage : s.stage, kind, done: g.k, first: !s.sums || (!!sum.less && !Object.keys(s.seen).some((x) => x.includes('-'))), pal: app.pal(), home: () => (petOf(s) ? app.home(false) : app.title()) }));
     const mine = app.now;
     mine.scene.run(async () => {
       const first = await mine.run();
       // kept at once, so nothing is lost when the page is closed during the show
-      const won = !petOf(s);
-      const next = learn(s, sum, first, s.set.upto);
-      Object.assign(s, next);
+      Object.assign(s, learn(s, sum, first, s.set.upto));
       s.last = [...s.last, keyOf(sum.a, sum.b, sum.less)].slice(-3);
       const tell = s.sums < 1;
-      count(s);
-      if (won) s.won = Math.min(ROUND - 1, s.won + 1); else g.coins += earn(s, 1);
-      g.sum = null;
+      const over = app.won(g);
+      await mine.cheer(tell);
+      over();
+    });
+  },
+
+  /** One of the five is a quick look (look.js). */
+  glance() {
+    const s = app.state;
+    const g = app.going;
+    if (!g.sum) g.sum = nextLook(s.look.stage);
+    const look = g.sum;
+    app.show(() => new Look(host, { look, stage: s.look.stage, kind: friendsOf(s), done: g.k, pal: app.pal(), home: () => app.home(false) }));
+    const mine = app.now;
+    mine.scene.run(async () => {
+      const first = await mine.run();
+      s.look = learnLook(s.look, first, s.set.upto);
+      const over = app.won(g);
+      await mine.cheer(false);
+      over();
+    });
+  },
+
+  /** One of the five sums is done. Kept at once, so nothing is lost when the page is closed during the show. -> what comes after the show */
+  won(g) {
+    const s = app.state;
+    const won = !petOf(s);
+    count(s);
+    if (won) s.won = Math.min(ROUND - 1, s.won + 1); else g.coins += earn(s, 1);
+    g.sum = null;
+    g.k += 1;
+    const last = g.k >= ROUND;
+    if (last) {
+      app.going = null;
+      if (won) { bringHome(s); earn(s, 2); }
+      roundDone(s, g.themes.includes('puddle'));
+    }
+    app.save();
+    return () => { if (last) app.show(() => new Party(host, app, { n: g.coins, first: won })); else app.sum(); };
+  },
+
+  /** Five letter games (phonics.js). They win coins like the sums. */
+  letters() {
+    const s = app.state;
+    if (asleep(s) || !petOf(s)) { app.home(); return; }
+    if (!app.spelling) app.spelling = { k: 0, coins: 0, had: [], task: null };
+    const g = app.spelling;
+    if (!g.task) g.task = nextAbc(s.abc, g.had);
+    const { task } = g;
+    app.show(() => new Letters(host, { task, done: g.k, pal: app.pal(), home: () => app.home(false) }));
+    const mine = app.now;
+    mine.scene.run(async () => {
+      const first = await mine.run();
+      s.abc = learnAbc(s.abc, task, first);
+      g.coins += earn(s, 1);
+      g.had.push(task);
+      g.task = null;
       g.k += 1;
       const last = g.k >= ROUND;
-      if (last) {
-        app.going = null;
-        if (won) { bringHome(s); earn(s, 2); }
-        roundDone(s, g.themes.includes('puddle'));
-      }
+      if (last) { app.spelling = null; roundDone(s, false); }
       app.save();
-      await mine.cheer(tell);
-      if (last) app.show(() => new Party(host, app, { n: g.coins, first: won })); else app.sum();
+      await mine.cheer(false);
+      if (last) app.show(() => new Party(host, app, { n: g.coins, first: false, letters: true })); else app.letters();
     });
   },
 
   /** Which of five are to take away: that begins when adding to five goes well, unless a grown-up wants nothing else. */
   mixed() { const s = app.state; return mixed(s.set.less === 5 || s.stage > 1 || s.less.stage ? s.set.less : 0); },
   /** A grown-up chose how many: it counts from the next sum on. */
-  mix() { if (app.going) { app.going.less = app.mixed(); app.going.sum = null; } },
+  mix() { if (app.going) { app.going.less = app.mixed(); app.going.sum = null; if (app.going.look >= app.going.k) app.going.look = app.looks(); } },
   /** A grown-up changed how big the sums may be: the one that waits is not from that list any more. */
   forget() { if (app.going) app.going.sum = null; },
   /** While the grown-ups' page is open, the game stands still. When it closes, the screen begins once more. */
   hold() { if (app.now) { app.now.end(); app.now = null; } mood(''); settings({ voice: false, sounds: false, music: false }); },
   back() { app.heard(); if (app.now) return; if (petOf(app.state)) app.home(false); else app.title(); },
-  reset(state) { app.state = { ...state, born: Math.max(Date.now(), app.state.born + 1) }; app.going = null; app.shelf = 'food'; app.save(); },
+  reset(state) { app.state = { ...state, born: Math.max(Date.now(), app.state.born + 1) }; app.going = null; app.spelling = null; app.shelf = 'food'; app.save(); },
 };
 
 // ---- the other device: what was done there arrives here ----
@@ -154,7 +215,7 @@ function news(was) {
   const { state: s, now } = app;
   const again = s.born !== was.born;                            // somebody started all over
   const who = friendsOf(s);
-  if (again || !who) app.going = null;
+  if (again || !who) { app.going = null; app.spelling = null; }
   if (s.set.upto !== was.set.upto) app.forget();
   if (s.set.less !== was.set.less) app.mix();
   if (!now) return;                                             // the grown-ups' page looks for itself
@@ -184,7 +245,7 @@ function catchUp() {
   kept = text;
   app.state = read(text);
   app.heard();
-  app.going = null;
+  app.going = null; app.spelling = null;
   if (app.now) app.title();
 }
 for (const e of ['storage', 'pageshow']) window.addEventListener(e, catchUp);
@@ -244,7 +305,7 @@ function anew() {
   if (!newer || document.getElementById('grown').open || location.hash.startsWith('#sync=')) return;
   const waits = now instanceof Title ? !now.started && document.activeElement.tagName !== 'INPUT' : now instanceof Home ? nobody() && !now.busy : false;
   const away = left ? Date.now() - left : 0;
-  if (waits || away > (app.going ? 10 * 60e3 : now instanceof Pay || now instanceof Party ? Infinity : 20e3)) { newer = false; location.reload(); }
+  if (waits || away > (app.going || app.spelling ? 10 * 60e3 : now instanceof Pay || now instanceof Party ? Infinity : 20e3)) { newer = false; location.reload(); }
 }
 if ('serviceWorker' in navigator && /(^|\.)(github\.io|localhost)$/.test(location.hostname)) {
   const loaded = new Promise((ready) => {

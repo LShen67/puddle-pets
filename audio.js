@@ -120,6 +120,8 @@ export function family(sure) {
   before = fresh.shift() || (others.length ? others : ids)[Math.floor(Math.random() * (others.length || 1))];
   return before;
 }
+/** The sound of a letter, for a grown-up who wants to know how it is said here. */
+export function hearIt(...ids) { wanted = { voice: true, sounds: true }; return ids.reduce((was, id) => was.then((ok) => ok && say(id)), Promise.resolve(true)); }
 /** One of them, for the grown-up who has just recorded it. */
 export function hearOwn(id) { wanted = { voice: true, sounds: true }; return say(`own.${id}`); }
 

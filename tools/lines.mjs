@@ -1,6 +1,7 @@
 // Everything that is said, in one place. Run `node tools/lines.mjs` after a change: it writes voice/lines.json, from which
 // tools/voice.py makes the recordings. "n" is the storyteller, "p" the pet (the same voice, a little higher).
 import { writeFileSync } from 'node:fs';
+import { ALL } from '../letters.js';
 
 const N = ['', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen', 'twenty'];
 const Cap = (s) => s[0].toUpperCase() + s.slice(1);
@@ -107,6 +108,26 @@ n('cat.pets', 'New pets!');
 for (let i = 1; i <= 10; i += 1) n(`pay${i}`, `That's ${N[i]} ${i === 1 ? 'coin' : 'coins'}. Tap your coins!`);
 n('yours', "Here you are. It's yours!");
 Object.entries({ apple: 'An apple!', carrot: 'A carrot!', lolly: 'An ice lolly!', cake: 'A birthday cake!', ball: 'A ball!', teddy: 'A teddy bear!', drum: 'A drum!', kite: 'A kite!', partyhat: 'A party hat!', crown: 'A golden crown!', bow: 'A big red bow!', glasses: 'Sunglasses!', scarf: 'A warm scarf!', wellies: 'Yellow wellies!', flowers: 'Flowers!', pinwheel: 'A windmill!', tent: 'A little tent!', slide: 'A slide!' }).forEach(([id, t]) => n(`i.${id}`, t));
+
+// a quick look
+n('look.watch', 'Look carefully!');
+n('look.again', "Let's look again!");
+n('look.more', 'Where are there more friends?');
+n('look.many', 'How many did you see?');
+for (let a = 2; a <= 9; a += 1) for (let b = 1; b < a; b += 1) n(`gt${a}_${b}`, `${Cap(N[a])} is more than ${N[b]}!`);
+for (let i = 1; i <= 10; i += 1) n(`saw${i}`, `You saw ${N[i]}!`);
+
+// letters and their sounds. The sounds themselves are in tools/letters/ (see the README); what stands here is only for a device that can't play them
+n('abc.new', 'Here is a new letter!');
+n('abc.tap', 'Tap the letter!');
+n('abc.first', 'Which one begins with this sound?');
+n('abc.find', 'Which letter makes this sound?');
+n('abc.again', 'Listen again.');
+n('abc.blocks', 'Tap the letters, one by one.');
+n('abc.which', 'Which one is it?');
+n('abc.five', 'Five letter games! Well done, you!');
+Object.entries({ s: 'sss', a: 'a', t: 't', p: 'p', i: 'i', n: 'nnn', m: 'mmm', d: 'd', g: 'g', o: 'o', c: 'k', e: 'e', u: 'u', r: 'rrr', h: 'h', b: 'b', f: 'fff', l: 'lll' }).forEach(([c, t]) => n(`l.${c}`, t));
+for (const w of ALL) n(`w.${w}`, `${Cap(w)}.`);
 
 writeFileSync(new URL('../voice/lines.json', import.meta.url), `${JSON.stringify(out, null, 0).replace(/\},"/g, '},\n"')}\n`);
 console.log(Object.keys(out).length, 'lines');

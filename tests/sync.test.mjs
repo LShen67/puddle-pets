@@ -286,3 +286,25 @@ test('a repository that has become public gets nothing any more', async () => {
   const g = hub(); const a = device(g, home()); await a.sync.connect(KEY); const puts = g.puts; g.private = false; const real = Date.now; Date.now = () => real() + 120e3;
   try { a.state.coins += 1; assert.match(await a.sync.now(true), /not private/); assert.equal(g.puts, puts); assert.equal(a.sync.status().status, 'trouble'); } finally { Date.now = real; } end(a);
 });
+
+// ---- letters: the version before them knows taking away and writes that copy anew, but passes on the one with the letters ----
+const noLetters = (g, change) => { const b = box(g); delete b.state.abc; delete b.state.look; change(b.state); b.by['-'] = { born: b.state.born, less: b.state.less, set: { less: b.state.set.less }, seen: {} }; write(g, b); };
+const reader = () => home({ stage: 4, sums: 20, look: { stage: 2, run: 1, slips: 0 }, abc: { open: 6, seen: { s: { n: 3, ok: 3, due: false }, tap: { n: 2, ok: 1, due: true } } } });
+test('letters are on both devices, and what was learnt on each adds up', async () => {
+  const g = hub(); const a = device(g, reader()); await a.sync.connect(KEY); const b = device(g, home({ stage: 4, sums: 5 })); assert.equal(await b.sync.connect(KEY), '');
+  assert.equal(b.state.abc.open, 6); assert.equal(b.state.look.stage, 2);
+  a.state.abc.open = 7; a.state.abc.seen.s = { n: 4, ok: 4, due: false }; b.state.abc.seen.s = { n: 5, ok: 4, due: true }; await a.sync.now(true); await b.sync.now(true); await a.sync.now(true);
+  for (const d of [a, b]) { assert.equal(d.state.abc.open, 7); assert.deepEqual(d.state.abc.seen.s, { n: 6, ok: 5, due: true }); assert.deepEqual(d.state.abc.seen.tap, { n: 2, ok: 1, due: true }); } end(a, b);
+});
+test('a device that is brought up to date last does not wipe the letters', async () => {
+  for (const between of [false, true]) {
+    const g = hub(); const a = device(g, reader()); await a.sync.connect(KEY); const b = device(g, home({ stage: 4, sums: 20 }));
+    noLetters(g, (s) => { s.sums += 1; }); if (between) await a.sync.now(true);
+    assert.equal(await b.sync.connect(KEY), ''); b.state.sums += 1; await b.sync.now(true); await a.sync.now(true); await b.sync.now(true);
+    for (const d of [a, b]) { assert.equal(d.state.abc.open, 6); assert.equal(d.state.look.stage, 2); assert.equal(d.state.abc.seen.s.n, 3); } end(a, b);
+  }
+});
+test('started all over on a device that knows no letters: they begin anew as well', async () => {
+  const g = hub(); const a = device(g, reader()); await a.sync.connect(KEY); noLetters(g, (x) => { for (const k of Object.keys(x)) delete x[k]; Object.assign(x, copy(fresh()), { born: a.state.born + 5 }); delete x.abc; delete x.look; });
+  await a.sync.now(true); assert.equal(a.state.abc.open, 0); assert.deepEqual(a.state.abc.seen, {}); assert.equal(a.state.look.stage, 0); end(a);
+});

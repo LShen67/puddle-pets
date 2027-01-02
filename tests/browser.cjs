@@ -107,7 +107,14 @@ const check = (name, ok, more) => {
   const less = (page, theme, a, b) => page.evaluate(([t, x, y]) => { const app = window.pets.app; const from = Math.max(1, Math.min(8, x - y - 1)); window.petsHeard.length = 0; app.going = { themes: Array(5).fill(t), less: Array(5).fill(true), k: 1, coins: 0, sum: { a: x, b: y, total: x - y, less: true, choices: [from, from + 1, from + 2] } }; app.sum(); }, [theme, a, b]);
   /** Puts up one certain sum. */
   const put = (page, theme, a, b) => page.evaluate(([t, x, y]) => { const app = window.pets.app; const from = Math.max(1, Math.min(8, x + y - 1)); app.going = { themes: Array(5).fill(t), k: 1, coins: 0, sum: { a: x, b: y, total: x + y, choices: [from, from + 1, from + 2] } }; app.sum(); }, [theme, a, b]);
-  const five = async (page) => { const all = []; for (let i = 0; i < 5; i += 1) { await page.waitForFunction((k) => window.pets.app.now && window.pets.app.now.constructor.name === 'Sum' && window.pets.app.going && window.pets.app.going.k === k && window.pets.app.going.sum && window.pets.app.now.done === k, i, { timeout: 20000 }); all.push(await sum(page)); } return all; };
+  const five = async (page) => { const all = []; for (let i = 0; i < 5; i += 1) { await page.waitForFunction((k) => window.pets.app.now && window.pets.app.now.constructor.name.match(/^(Sum|Look)$/) && window.pets.app.going && window.pets.app.going.k === k && window.pets.app.going.sum && window.pets.app.now.done === k, i, { timeout: 20000 }); if (await at(page) === 'Look') await right(page); else all.push(await sum(page)); } return all; };
+  /** In a quick look or a letter game: taps what belongs to it until the question comes, and then the right one. */
+  const asks = async (page) => { for (const end = Date.now() + 25000; Date.now() < end;) { if (await page.evaluate(() => { const n = window.pets.app.now; return n.asking && !n.busy; })) return true; if (await page.evaluate(() => { const n = window.pets.app.now; return n.task && n.task.kind === 'meet' && n.cards.children.length >= Math.max(1, n.task.choices.length) && n.home.disabled; })) return false; await page.evaluate(() => { const n = window.pets.app.now; const b = n.blocks && (n.task.kind === 'spell' ? n.blocks.find((x) => x.classList.contains('next')) : n.task.kind === 'meet' && !n.busy ? n.blocks[0] : null); if (b) b.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 })); }); await page.waitForTimeout(50); } return false; };
+  const right = async (page) => { if (await asks(page)) await page.evaluate(() => window.pets.app.now.right.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }))); };
+  const wrongOne = (page) => page.evaluate(() => { const n = window.pets.app.now; const l = [...(n.cards.children.length ? n.cards.children : document.querySelectorAll('.theatre'))].filter((x) => x !== n.right && !x.classList.contains('no')); l[0].dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 })); });
+  /** Puts up one letter game, or one quick look. */
+  const letter = (page, kind, key, choices, k = 1) => page.evaluate(([a, b, c, n]) => { const app = window.pets.app; window.petsHeard.length = 0; app.going = null; app.spelling = { k: n, coins: 0, had: [], task: { kind: a, key: b, letter: b[0], choices: c } }; app.letters(); }, [kind, key, choices, k]);
+  const glance = (page, stage, look) => page.evaluate(([s, l]) => { const app = window.pets.app; window.petsHeard.length = 0; app.state.look = { stage: s, run: 0, slips: 0 }; app.going = { themes: Array(5).fill('puddle'), less: Array(5).fill(false), look: 1, k: 1, coins: 0, sum: l }; app.sum(); }, [stage, look]);
   /** Switches the sync on, with a pretend GitHub. -> a function that does something on the other device */
   async function pretend(page, context) {
     const KEY = `github_pat_${'x7'.repeat(20)}`; const hub = { sha: 0, box: null };
@@ -259,6 +266,83 @@ const check = (name, ok, more) => {
       await page.click('[name="g-upto"][value="5"]'); check('"up to 5 only" counts for taking away as well', (await state(page)).less.stage === 2); await page.click('[name="g-upto"][value="grow"]'); const s = await state(page); check('and who only tries the choices changes nothing', s.less.stage === 4 && s.less.run === 2 && s.stage === 4, JSON.stringify(s.less));
     }),
 
+    'a quick look': () => run('a quick look', PHONE, HOME({ stage: 4 }), async (page) => {
+      await enter(page);
+      const open = () => page.evaluate(() => document.querySelectorAll('.theatre.open').length);
+      await glance(page, 1, { more: true, a: 2, b: 4, total: 4, choices: [2, 4] });
+      await page.waitForFunction(() => document.querySelectorAll('.theatre.open').length === 2);
+      check('a quick look: two curtains open, with two and four friends', (await page.evaluate(() => [...document.querySelectorAll('.theatre')].map((x) => x.querySelectorAll('.friend').length))).join() === '2,4');
+      await asks(page);
+      check('... they close, and then comes the question', await open() === 0 && (await heard(page)).join() === 'look.watch,look.more', (await heard(page)).join());
+      await wrongOne(page); await page.waitForFunction(() => window.petsHeard.filter((x) => x === 'look.more').length === 2);
+      check('the wrong side: they open again and stay, all are counted, and it is asked once more', await open() === 2 && (await heard(page)).slice(2).join() === 'together,n1,n2,n1,n2,n3,n4,look.more', (await heard(page)).join());
+      await right(page); await page.waitForFunction(() => window.petsHeard.includes('gt4_2'));
+      await page.waitForFunction(() => window.pets.app.going.k === 2 && window.pets.app.now.constructor.name === 'Sum');
+      const s = await state(page); check('then a coin, and the next one is a sum', s.coins === 7 && s.look.slips === 1 && s.sums === 21, JSON.stringify([s.coins, s.look, s.sums]));
+      await glance(page, 3, { more: false, a: 5, b: 0, total: 5, choices: [4, 5, 6] }); await asks(page);
+      check('how many were there? Three numbers to choose from, and the curtain is closed', await page.locator('.card').count() === 3 && await open() === 0 && (await heard(page)).join() === 'look.watch,look.many');
+      await press(page, '.theatre'); await page.waitForFunction(() => document.querySelectorAll('.theatre.open').length === 1); await page.waitForFunction(() => !document.querySelectorAll('.theatre.open').length);
+      check('a tap on the curtain shows them once more', (await heard(page)).includes('look.again'));
+      await page.waitForTimeout(300); await wrongOne(page); await page.waitForFunction(() => window.petsHeard.includes('find5'));
+      check('a wrong number is named, they are counted, and the right one is asked for', (await heard(page)).slice(-8).join() === 'is4,together,n1,n2,n3,n4,n5,find5', (await heard(page)).join());
+      await right(page); await page.waitForFunction(() => window.petsHeard.includes('saw5'));
+      for (const [w, h] of [[390, 844], [844, 390], [1180, 820], [820, 1180], [360, 640], [678, 820]]) {
+        await page.setViewportSize({ width: w, height: h });
+        for (const [st, x] of [[4, { more: true, a: 9, b: 5, total: 9, choices: [9, 5] }], [5, { more: false, a: 10, b: 0, total: 10, choices: [8, 9, 10] }], [3, { more: false, a: 3, b: 0, total: 3, choices: [2, 3, 4] }]]) {
+          await glance(page, st, x); await asks(page); await page.evaluate(() => { window.pets.app.now.glancing = null; return window.pets.app.now.curtain(true); });
+          const bad = await page.evaluate(() => { const R = (e) => e.getBoundingClientRect(); const out = []; const all = [...document.querySelectorAll('.theatre, .cards .card, .bar button')]; for (const e of all) { const r = R(e); if (r.left < -1 || r.top < -1 || r.right > innerWidth + 1 || r.bottom > innerHeight + 1) out.push(`${e.className} out`); } for (const a of all) for (const b of all) if (a !== b) { const [p, q] = [R(a), R(b)]; if (Math.min(p.right, q.right) - Math.max(p.left, q.left) > 3 && Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top) > 3) out.push(`${a.className} on ${b.className}`); } for (const t of document.querySelectorAll('.theatre')) for (const f of t.querySelectorAll('.friend')) { const [p, q] = [R(f), R(t)]; if (p.left < q.left || p.right > q.right || p.top < q.top + q.height * 0.12 || p.bottom > q.bottom) out.push('a friend sticks out'); if (p.width < 20) out.push(`small ${p.width}`); } return [...new Set(out)]; });
+          check(`${w}x${h}: ${x.more ? 'nine and five' : x.a} fit`, !bad.length, bad.join(' | '));
+        }
+      }
+    }),
+    'letters': () => run('letters', PHONE, HOME({ stage: 4 }), async (page) => {
+      await enter(page); await tap(page, '.abcs'); await page.waitForFunction(() => window.pets.app.now.constructor.name === 'Letters');
+      const first = await page.evaluate(() => window.pets.app.now.task);
+      check('the block at home leads to the letters, and the first one is s', first.kind === 'meet' && first.key === 's');
+      await page.waitForFunction(() => window.petsHeard.includes('abc.tap'));
+      check('it is shown, and heard by its sound', (await heard(page)).slice(-4).join() === 'abc.new,l.s,l.s,abc.tap', (await heard(page)).join());
+      await page.evaluate(() => { window.petsHeard.length = 0; }); await asks(page); await page.waitForFunction(() => window.pets.app.spelling && window.pets.app.spelling.k === 1);
+      const said = (await heard(page)).join(); check('each tap brings a picture out of it', /^l\.s,w\.\w+,l\.s,w\.\w+,l\.s,w\.\w+/.test(said), said);
+      const coins = (await state(page)).coins; check('a coin for it, kept at once, and the letter counts as met', coins === 7 && (await state(page)).abc.open === 1);
+      for (const end = Date.now() + 40000; Date.now() < end && await at(page) !== 'Party'; await page.waitForTimeout(60)) if (await page.evaluate(() => window.pets.app.now.constructor.name === 'Letters' && !window.pets.app.now.home.disabled)) await right(page);
+      await page.waitForFunction(() => window.petsHeard.includes('abc.five'), null, { timeout: 20000 });
+      const s = await state(page); check('five of them are a round, with five coins', s.coins === 11 && s.rounds === 5 && s.abc.open === 2 && s.sums === 20, JSON.stringify([s.coins, s.rounds, s.abc]));
+    }),
+    'letters, and what goes wrong': () => run('letters, and what goes wrong', PHONE, HOME({ stage: 4, abc: { open: 8, seen: { c: { n: 1, ok: 1 } } } }), async (page) => {
+      await enter(page);
+      await letter(page, 'first', 'd', ['sun', 'dog', 'key']); await asks(page); await page.waitForFunction(() => window.petsHeard.filter((x) => x === 'l.d').length === 2);
+      check('which begins with this sound? All three are named first', (await heard(page)).join() === 'w.sun,w.dog,w.key,abc.first,l.d,l.d', (await heard(page)).join());
+      await page.evaluate(() => { window.petsHeard.length = 0; }); await wrongOne(page); await page.waitForFunction(() => window.petsHeard.filter((x) => x === 'l.d').length === 2);
+      check('a wrong one says its own sound, and then the other is heard again', (await heard(page)).join() === 'l.s,w.sun,abc.again,l.d,l.d', (await heard(page)).join());
+      await right(page); await page.waitForFunction(() => window.pets.app.state.abc.seen.d);
+      check('it counts as a slip, and wins its coin all the same', JSON.stringify((await state(page)).abc.seen.d) === '{"n":1,"ok":0,"due":true}' && (await state(page)).coins === 7);
+      await letter(page, 'find', 'g', ['a', 'g', 't']); await asks(page); await page.waitForFunction(() => window.petsHeard.filter((x) => x === 'l.g').length === 2);
+      check('which letter makes this sound? The letter itself is not shown', (await heard(page)).join() === 'abc.find,l.g,l.g' && !(await page.evaluate(() => document.querySelector('.block').textContent.trim())));
+      await page.evaluate(() => { window.petsHeard.length = 0; }); await press(page, '.block'); await page.waitForTimeout(80); check('a tap on the loudspeaker says it again', (await heard(page)).join() === 'l.g');
+      await right(page); await page.waitForFunction(() => window.petsHeard.includes('w.guitar')); check('right: the letter and its picture', await page.locator('.letterfact').count() === 1);
+      await letter(page, 'spell', 'cat', ['pig', 'cat', 'tent']); await page.waitForFunction(() => window.petsHeard.includes('abc.blocks')); await page.waitForTimeout(150);
+      await press(page, '.block', 2); await page.waitForTimeout(120); check('the last letter first: it is heard, but the word is read from the left', (await heard(page)).slice(-1)[0] === 'l.t' && await page.evaluate(() => document.querySelector('.block.next').dataset.l) === 'c');
+      await asks(page); await page.waitForFunction(() => window.petsHeard.includes('abc.which'));
+      check('three sounds, three pictures, the sounds once more, and the question', (await heard(page)).slice(-10).join() === 'l.c,l.a,l.t,w.pig,w.cat,w.tent,l.c,l.a,l.t,abc.which', (await heard(page)).join());
+      await right(page); await page.waitForFunction(() => window.pets.app.state.abc.seen.cat); check('the word counts as read', (await state(page)).abc.seen.cat.ok === 1);
+      for (const [w, h] of [[390, 844], [844, 390], [1180, 820], [820, 1180], [360, 640], [678, 820], [507, 820], [320, 568]]) {
+        await page.setViewportSize({ width: w, height: h });
+        for (const [k, key, c] of [['first', 'm', ['moon', 'guitar', 'umbrella']], ['find', 'p', ['p', 'g', 'm']], ['spell', 'mug', ['mug', 'dog', 'rocket']]]) {
+          await letter(page, k, key, c); await asks(page); await page.evaluate(() => { for (const a of document.getAnimations()) if (a.effect.getComputedTiming().iterations < 9) a.finish(); });
+          const bad = await page.evaluate(() => { const R = (e) => e.getBoundingClientRect(); const out = []; const all = [...document.querySelectorAll('.block, .cards .card, .bar button')]; for (const e of all) { const r = R(e); if (r.left < -1 || r.top < -1 || r.right > innerWidth + 1 || r.bottom > innerHeight + 1) out.push(`${e.className} out`); if (r.width < 44) out.push(`${e.className} is small: ${r.width}`); } for (const a of all) for (const b of all) if (a !== b) { const [p, q] = [R(a), R(b)]; if (Math.min(p.right, q.right) - Math.max(p.left, q.left) > 8 && Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top) > 8) out.push(`${a.className} on ${b.className}`); } return [...new Set(out)]; });
+          check(`${w}x${h}: ${k} fits`, !bad.length, bad.join(' | '));
+        }
+      }
+    }),
+    'letters, left alone': () => run('letters, left alone', PHONE, HOME({ stage: 4, abc: { open: 8, seen: {} } }), async (page) => {
+      await enter(page); await letter(page, 'first', 'd', ['sun', 'dog', 'key']); await asks(page);
+      await page.evaluate(() => { const real = Date.now; let more = 0; Date.now = () => real() + more; window.skip = (ms) => { more += ms; }; });
+      for (let i = 0; i < 3; i += 1) { await page.evaluate(() => window.skip(9000)); await page.waitForTimeout(1000); }
+      check('nobody answers: it is asked again, and then a hand shows where', await page.locator('.hand').count() === 1 && await page.evaluate(() => window.pets.app.now.right.classList.contains('glow')));
+      await right(page); await page.waitForFunction(() => window.pets.app.state.abc.seen.d); check('... that is neither right nor wrong', JSON.stringify((await state(page)).abc.seen.d) === '{"n":1,"ok":0,"due":false}');
+      await letter(page, 'find', 'g', ['a', 'g', 't']); await tap(page, '.bar .home'); await page.waitForTimeout(60); await tap(page, '.bar .home'); await page.waitForFunction(() => window.pets.app.now.constructor.name === 'Home');
+      await page.waitForTimeout(300); await press(page, '.abcs'); await page.waitForFunction(() => window.pets.app.now.constructor.name === 'Letters'); check('home and back: the same one goes on', await page.evaluate(() => window.pets.app.now.task.key === 'g' && window.pets.app.now.done === 1));
+    }),
     'the music': () => run('the music', PHONE, HOME({ coins: 6 }), async (page) => {
       const song = () => page.evaluate(() => import('./music.js').then((m) => m.playing())); const till = (x) => page.waitForFunction(async (w) => (await import('./music.js')).playing() === w, x, { timeout: 6000 });
       await enter(page); await till('home'); check('soft music at home', true); await page.evaluate(() => window.pets.app.shop()); await till('shop'); check('another tune in the shop', true);
@@ -300,7 +384,7 @@ const check = (name, ok, more) => {
       const k = await state(page);
       check('there is a coin all the same', k.coins === 7);
       check('and the sum is marked to come back', k.seen[`${s.a}+${s.b}`].due === true && k.slips === 1);
-      await sum(page, 1); await page.waitForFunction(() => window.pets.app.now.done === 2, null, { timeout: 15000 });
+      await page.evaluate(() => { window.pets.app.going.look = -1; }); await sum(page, 1); await page.waitForFunction(() => window.pets.app.now.done === 2, null, { timeout: 15000 });
       check('two in a row: it gets easier', (await state(page)).stage === 1);
     }),
 
@@ -453,7 +537,7 @@ const check = (name, ok, more) => {
       check('how it is going', await page.locator('#g-chart .k3').count() === 1 && await page.locator('#g-chart .k1').count() === 1 && await page.locator('#g-chart .k0').count() === 43, await page.textContent('#g-sums'));
       const parts = () => page.$$eval('.part', (l) => l.filter((x) => !x.hidden).map((x) => x.id).join());
       check('it opens with how it is going, and shows one part at a time', await parts() === 'g-part-progress' && await page.isVisible('#g-chart') && !(await page.isVisible('#g-voice')));
-      for (const p of ['sums', 'voice', 'sync', 'progress']) { await page.click(`#g-tab-${p}`); check(`the part "${p}"`, await parts() === `g-part-${p}` && await page.getAttribute(`#g-tab-${p}`, 'aria-selected') === 'true'); const long = await page.evaluate(() => document.getElementById('grown').scrollHeight / document.getElementById('grown').clientHeight); check(`"${p}" is no longer than a screen and a half`, long < 1.5, long); }
+      for (const p of ['letters', 'sums', 'voice', 'sync', 'progress']) { await page.click(`#g-tab-${p}`); check(`the part "${p}"`, await parts() === `g-part-${p}` && await page.getAttribute(`#g-tab-${p}`, 'aria-selected') === 'true'); const long = await page.evaluate(() => document.getElementById('grown').scrollHeight / document.getElementById('grown').clientHeight); check(`"${p}" is no longer than a screen and a half`, long < 1.5, long); }
       await page.focus('#g-tab-progress'); await page.keyboard.press('ArrowLeft'); check('the arrow keys change the part', await parts() === 'g-part-sync'); await page.click('#g-tab-progress');
       await page.click('[name="g-upto"][value="10"]'); check('sums to ten at once', (await state(page)).stage === 4);
       await page.click('[name="g-upto"][value="grow"]'); check('who only tries the choices changes nothing by it', (await state(page)).stage === 1);
@@ -472,7 +556,7 @@ const check = (name, ok, more) => {
     }),
 
     'closing in the middle': () => run('closing in the middle', PHONE, HOME({ pets: [], chosen: 'kitten', won: 0, sums: 0, coins: 0 }), async (page) => {
-      await enter(page); await sum(page); await page.waitForFunction(() => window.pets.app.now.done === 1, null, { timeout: 15000 }); await sum(page);
+      await enter(page); await page.evaluate(() => { window.pets.app.going.look = -1; }); await sum(page); await page.waitForFunction(() => window.pets.app.now.done === 1, null, { timeout: 15000 }); await sum(page);
       await page.waitForTimeout(80); await page.reload(); await page.waitForFunction(() => window.pets);      // during the show
       check('two coins are kept', (await state(page)).won === 2);
       await enter(page); await page.waitForSelector('.sum'); check('it goes on with the third', await page.locator('.bar .got').count() === 2 && await page.locator('.pal .kitten').count() === 1);

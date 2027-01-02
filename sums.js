@@ -27,6 +27,19 @@ export const LIMITS = { grow: [0, 6], 5: [0, 2], 10: [4, 6] };
 export const within = (stage, upto) => { const [low, high] = LIMITS[upto] || LIMITS.grow; return Math.max(low, Math.min(high, stage)); };
 const LESS_LIMITS = { grow: [0, 5], 5: [0, 2], 10: [3, 5] };
 export const withinLess = (stage, upto) => { const [low, high] = LESS_LIMITS[upto] || LESS_LIMITS.grow; return Math.max(low, Math.min(high, stage)); };
+// A quick look: friends are seen for a moment, and then the curtain closes. It trains to see amounts without counting.
+// more: two curtains, and the question on which side there are more (gap: by so many at least). Otherwise one, and how many there were.
+// time: how long it stays open; 0: until it is answered.
+export const LOOK = [
+  { more: true, top: 5, gap: 2, time: 0, enough: 2 },
+  { more: true, top: 5, gap: 1, time: 2800, enough: 2 },
+  { more: false, top: 3, time: 2200, enough: 3 },
+  { more: false, top: 5, time: 2200, enough: 4 },
+  { more: true, top: 9, gap: 2, time: 2800, enough: 3 },
+  { more: false, top: 10, time: 2800, enough: Infinity },
+];
+const LOOK_LIMITS = { grow: [0, 5], 5: [0, 3], 10: [0, 5] };
+export const withinLook = (stage, upto) => { const [low, high] = LOOK_LIMITS[upto] || LOOK_LIMITS.grow; return Math.max(low, Math.min(high, stage)); };
 /** '5+2' or '5-2' */
 export const keyOf = (a, b, less = false) => `${a}${less ? '-' : '+'}${b}`;
 const answerOf = (key) => { const [, a, sign, b] = /^(\d+)([+-])(\d+)$/.exec(key) || [0, 0, '+', 0]; return sign === '+' ? +a + +b : a - b; };
@@ -98,6 +111,18 @@ export function choicesFor(total, rnd = Math.random) {
   else if (rnd() < 0.3 && three[2] !== total && three[2] < 10) three[2] += 1;
   return three;
 }
+
+/** The next quick look. was: what was asked last time, so that it is not the same again. -> { more, a, b, total, choices } or { a, total, choices } */
+export function nextLook(stage, was = null, rnd = Math.random) {
+  const { more, top, gap } = LOOK[stage];
+  const all = [];
+  if (more) { for (let a = 1; a <= top; a += 1) for (let b = 1; b <= top; b += 1) if (Math.abs(a - b) >= gap && Math.max(a, b) > (top > 5 ? 4 : 1)) all.push({ more, a, b, total: Math.max(a, b) }); } else for (let a = stage > 3 ? 4 : 1; a <= top; a += 1) all.push({ more, a, b: 0, total: a });
+  const fresh = all.filter((x) => !was || x.a !== was.a || x.b !== was.b);
+  const one = fresh[Math.floor(rnd() * fresh.length)];
+  return { ...one, choices: more ? [one.a, one.b] : choicesFor(one.total, rnd) };
+}
+/** After a quick look -> { stage, run, slips } */
+export const learnLook = (look, first, upto = 'grow') => (first === null ? { ...look, stage: withinLook(look.stage, upto) } : climb(look, LOOK, true, first, (x) => withinLook(x, upto)));
 
 /** One step on the ladder: up after enough right ones in a row, down after two slips. */
 function climb({ stage, run = 0, slips = 0 }, steps, big, first, inside) {
